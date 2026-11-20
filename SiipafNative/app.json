@@ -101,6 +101,7 @@
       "expo-localization",
       "./plugins/withReleaseSigning",
       "./plugins/withBuildArchs",
+      "./plugins/withOptionalPortrait",
       [
         "expo-speech-recognition",
         {
