@@ -3,7 +3,18 @@
 > Document de reprise pour continuer le travail dans une nouvelle discussion.
 > **Dernière mise à jour : 27 novembre 2026.**
 >
-> **ERP › Comptabilité (27/11, committé en local, NON mis en ligne, NON poussé)**, demande du client. **Plan comptable** :
+> **API / DASHBOARD / ERP EN PRODUCTION : release `4f8418b` (27/11, ~15 h 07 heure serveur)**, demande du client (« Oui,
+> mets en ligne »). Copie propre `../siipaf-deploy` sur `4f8418b`, builds (admin `index-B1jvtXsb.js` et client
+> `index-CVw21ZMg.js` identiques à de5bc14 ; ERP `index-BmJGSCtN.js`). `deploy/livraison-4f8418b.zip` (7 204 544 o, sha256
+> `8d6023e6…`) = `siipaf-api-4f8418b.zip` (sha256 `be35bd79…`, 370 fichiers) + `update-4f8418b.sh` (copié de de5bc14).
+> Dépôt : lien `cpsess` collé par le client, champ fichier ajouté à `upload-ajax.html` + API `Fileman/upload_files` (le
+> premier `file_upload` du connecteur a « perdu la connexion » mais a abouti en différé : vérifier le champ avant de
+> recommencer). Terminal : empreintes OK, sauvegardes `~/sauvegardes/deploiement-4f8418b-20261127-150705/`, npm à jour,
+> 0 faille, aucune migration, `{"ok":true}`, `DEPLOY_OK 4f8418b` (journal lu par `Fileman/get_file_content`). Vérifié :
+> 4 sites + santé en 200, bundle ERP en ligne identique au build (1 631 577 o), `/compta/accounts/syscohada` et
+> `/compta/partners` → 401 sans session. **Branche non poussée.** Écrans non revus connectés en production.
+>
+> **ERP › Comptabilité (27/11, release `4f8418b` ci-dessus)**, demande du client. **Plan comptable** :
 > bouton « Importer » → au choix le **plan SYSCOHADA révisé complet** livré avec l'ERP (`server/src/lib/syscohadaPlan.js`,
 > 1 459 comptes classes 1 à 9, numérotation du modèle Odoo contrôlée avec Dolibarr, intitulés rédigés en français ;
 > `GET/POST /admin/erp/compta/accounts/syscohada`, droit `compta:plan`) ou un **fichier** (Sage/Excel/CSV : l'import Sage
@@ -16,7 +27,7 @@
 > dans `demo.sqlite`, saisie 4111 + client, bascule 4011 → tiers retiré). **À faire** : faire relire les intitulés du plan
 > par le comptable ; mise en ligne sur demande.
 >
-> **API / DASHBOARD / ERP EN PRODUCTION : release `de5bc14` (20/11, ~10 h 52 heure serveur)**, demande du client (« mets
+> **Production précédente : release `de5bc14` (20/11, ~10 h 52 heure serveur)**, demande du client (« mets
 > en ligne dès que c'est vert »). **Moyens de paiement** (champs `pay_*`) : super administrateur seul ; une modification
 > devient une proposition (`payment_setting_changes`, migration `20261221000000`) qui ne s'applique aux clients qu'après
 > validation de la DG (droit **`paiements:dg`**, encadré en tête de l'ERP › Vue Direction, refus motivé) ; notifications
