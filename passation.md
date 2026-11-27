@@ -1,7 +1,20 @@
 # Passation — Plateforme SIIPAF
 
 > Document de reprise pour continuer le travail dans une nouvelle discussion.
-> **Dernière mise à jour : 20 novembre 2026.**
+> **Dernière mise à jour : 27 novembre 2026.**
+>
+> **ERP › Comptabilité (27/11, committé en local, NON mis en ligne, NON poussé)**, demande du client. **Plan comptable** :
+> bouton « Importer » → au choix le **plan SYSCOHADA révisé complet** livré avec l'ERP (`server/src/lib/syscohadaPlan.js`,
+> 1 459 comptes classes 1 à 9, numérotation du modèle Odoo contrôlée avec Dolibarr, intitulés rédigés en français ;
+> `GET/POST /admin/erp/compta/accounts/syscohada`, droit `compta:plan`) ou un **fichier** (Sage/Excel/CSV : l'import Sage
+> limité au type « plan », `SageImport only={['plan']}`). Choix du client : on n'ajoute que les comptes absents, rien n'est
+> renommé ni supprimé. **Écritures** : colonne **« Compte tiers »** avant le Libellé (saisie et fiche), recherche par code ou
+> nom (`GET /compta/partners`, code client / F00001 / matricule), filtrée par la famille du compte ; choix du client :
+> **tiers obligatoire** sur les comptes de tiers (`partner_kind` : 401…, 411…, 421/422) et de la bonne famille
+> (`assertLinePartners`, saisie manuelle POST/PATCH seulement ; les écritures automatiques et l'import Sage ne changent pas).
+> `partner_code` masqué avec le nom pour les lignes de salaire sans droit Paie. Vérifié sur la démo (import de 1 256 comptes
+> dans `demo.sqlite`, saisie 4111 + client, bascule 4011 → tiers retiré). **À faire** : faire relire les intitulés du plan
+> par le comptable ; mise en ligne sur demande.
 >
 > **API / DASHBOARD / ERP EN PRODUCTION : release `de5bc14` (20/11, ~10 h 52 heure serveur)**, demande du client (« mets
 > en ligne dès que c'est vert »). **Moyens de paiement** (champs `pay_*`) : super administrateur seul ; une modification

@@ -30,23 +30,59 @@ export const PAYMENT_STATUS = {
   a_payer: { label: 'À payer', tone: 'warn' }, en_retard: { label: 'En retard', tone: 'danger' }, partielle: { label: 'Partiellement payée', tone: 'warn' }, payee: { label: 'Payée', tone: 'ok' },
 };
 
-/** Saisie d'un compte : numéro avec suggestions du plan comptable. */
-export function AccountInput({ value, onChange, placeholder = 'Compte', required, autoFocus, classes }) {
+/** Saisie d'un compte : numéro avec suggestions du plan comptable ; `onMatch` reçoit le compte reconnu (ou null). */
+export function AccountInput({ value, onChange, onMatch, placeholder = 'Compte', required, autoFocus, classes }) {
   const id = useId();
   const [options, setOptions] = useState([]);
   useEffect(() => {
     if (!value || value.length < 1) { setOptions([]); return undefined; }
-    const t = setTimeout(() => api.get(`/admin/erp/compta/accounts?active=1&q=${encodeURIComponent(value)}`)
+    const t = setTimeout(() => api.get(`/admin/erp/compta/accounts?active=1&limit=200&q=${encodeURIComponent(value)}`)
       .then(rows => setOptions(rows.filter(a => !classes || classes.includes(a.class)).slice(0, 30))).catch(() => {}), 200);
     return () => clearTimeout(t);
   }, [value, classes]);
   const match = options.find(o => o.code === value);
+  const matchKey = match ? `${match.code}:${match.partner_kind || ''}` : '';
+  useEffect(() => { onMatch?.(match || null); }, [matchKey]);
   return (
     <>
       <input className="input tabular" list={id} value={value} onChange={e => onChange(e.target.value.trim())} placeholder={placeholder} required={required} autoFocus={autoFocus}
         title={match ? match.label : undefined} aria-label={placeholder} />
       <datalist id={id}>{options.map(o => <option key={o.code} value={o.code}>{o.label}</option>)}</datalist>
     </>
+  );
+}
+
+export const PARTNER_KINDS = { client: 'Client', fournisseur: 'Fournisseur', employe: 'Salarié' };
+
+/**
+ * Compte tiers d'une ligne d'écriture : code client, F00001 (fournisseur) ou matricule (salarié), recherché par code ou
+ * nom. `kind` restreint à la famille du compte de tiers (411 → clients…) ; `value` : { partner_type, partner_id, code, name }.
+ */
+export function PartnerInput({ value, kind, onChange, required }) {
+  const id = useId();
+  const [text, setText] = useState(value?.code || '');
+  const [options, setOptions] = useState([]);
+  useEffect(() => { setText(value?.code || ''); }, [value?.partner_type, value?.partner_id, value?.code]);
+  useEffect(() => {
+    const q = text.trim();
+    if (value?.code && q === value.code) return undefined;
+    const t = setTimeout(() => api.get(`/admin/erp/compta/partners?${new URLSearchParams({ q, ...(kind ? { kind } : {}) })}`).then(setOptions).catch(() => {}), 200);
+    return () => clearTimeout(t);
+  }, [text, kind, value?.code]);
+  const pick = v => {
+    setText(v);
+    const p = options.find(o => o.code.toLowerCase() === v.trim().toLowerCase());
+    if (p) onChange({ partner_type: p.type, partner_id: p.id, code: p.code, name: p.name });
+    else if (value?.partner_id) onChange(null);
+  };
+  const missing = required && !value?.partner_id;
+  return (
+    <div className="partner-input">
+      <input className="input tabular" list={id} value={text} onChange={e => pick(e.target.value)} placeholder={kind ? PARTNER_KINDS[kind] : 'Tiers'}
+        aria-label="Compte tiers" aria-invalid={missing && text ? true : undefined} required={required} title={value?.name || (kind ? `Compte de tiers : ${PARTNER_KINDS[kind].toLowerCase()} obligatoire` : 'Facultatif')} />
+      <datalist id={id}>{options.map(o => <option key={`${o.type}:${o.id}`} value={o.code}>{`${o.name}${kind ? '' : ` · ${PARTNER_KINDS[o.type]}`}${o.inactive ? ' (inactif)' : ''}`}</option>)}</datalist>
+      {value?.name && <div className="small muted partner-name" title={value.name}>{value.name}</div>}
+    </div>
   );
 }
 

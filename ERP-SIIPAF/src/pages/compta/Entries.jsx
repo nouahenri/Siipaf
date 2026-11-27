@@ -5,7 +5,7 @@ import { api, qs } from '@admin/lib/api';
 import { useAuth, useResource, useToast, useSaved } from '@admin/lib/app-context';
 import { Card, Empty, Skeleton, ErrorBox, Drawer, Modal, Field, Badge, Pagination } from '@admin/components/ui';
 import { date, dateTime } from '@admin/lib/format';
-import { useComptaMeta, amt, STATUS, SOURCES, AccountInput } from '../../lib/compta';
+import { useComptaMeta, amt, STATUS, SOURCES, AccountInput, PartnerInput } from '../../lib/compta';
 import { PendingPayments, ClientPaymentButton } from './ClientPayments';
 import SageImport from './SageImport';
 
@@ -155,19 +155,20 @@ export function EntryDrawer({ id, onClose, onChange, onOpen }) {
             {d.reverses && <><dt>Contrepassation de</dt><dd>{d.reverses.number || 'brouillon'}</dd></>}
             {paymentReversal && d.status === 'brouillon' && <><dt>À faire</dt><dd>Le versement d’origine a été supprimé : <b>validez</b> cette contrepassation pour annuler son écriture. Supprimée, elle serait recréée à la prochaine synchronisation.</dd></>}
           </dl>
-          <div className="table-wrap"><table className="table">
-            <thead><tr><th>Compte</th><th>Libellé · tiers · programme</th><th className="right">Débit</th><th className="right">Crédit</th></tr></thead>
+          <div className="table-wrap"><table className="table entry-detail-lines">
+            <thead><tr><th>Compte</th><th>Compte tiers</th><th>Libellé · programme</th><th className="right">Débit</th><th className="right">Crédit</th></tr></thead>
             <tbody>
               {d.lines.map(l => (
                 <tr key={l.id}>
                   <td className="small"><b className="tabular">{l.account_code}</b><div className="muted">{l.account_label}</div></td>
-                  <td className="small">{l.label}{l.partner_name && <div className="muted">{l.partner_name}</div>}{l.project_name && <div className="muted">{l.project_name}</div>}</td>
+                  <td className="small">{l.partner_code ? <><b className="tabular nowrap">{l.partner_code}</b>{l.partner_name && <div className="muted">{partnerName(l)}</div>}</> : l.partner_name || <span className="muted">—</span>}</td>
+                  <td className="small">{l.label}{l.project_name && <div className="muted">{l.project_name}</div>}</td>
                   <td className="right tabular small">{amt(l.debit)}</td>
                   <td className="right tabular small">{amt(l.credit)}</td>
                 </tr>
               ))}
             </tbody>
-            <tfoot><tr><td colSpan={2} className="right small"><b>Totaux</b></td><td className="right tabular small"><b>{amt(total('debit'))}</b></td><td className="right tabular small"><b>{amt(total('credit'))}</b></td></tr></tfoot>
+            <tfoot><tr><td colSpan={3} className="right small"><b>Totaux</b></td><td className="right tabular small"><b>{amt(total('debit'))}</b></td><td className="right tabular small"><b>{amt(total('credit'))}</b></td></tr></tfoot>
           </table></div>
         </div>
       )}
@@ -207,7 +208,10 @@ function ReverseModal({ entry, onClose, onDone }) {
   );
 }
 
-const blankLine = () => ({ account: '', label: '', debit: '', credit: '', project_id: '' });
+// Nom du tiers sans son code entre parenthèses (le code a sa propre place dans la colonne « Compte tiers »)
+const partnerName = l => (l.partner_name && l.partner_code ? l.partner_name.replace(` (${l.partner_code})`, '') : l.partner_name || '');
+
+const blankLine = () => ({ account: '', label: '', debit: '', credit: '', project_id: '', partner: null, partner_kind: null });
 
 /** Saisie ou modification d'un brouillon : lignes au débit ou au crédit, équilibre contrôlé en direct. */
 export function EntryForm({ entry, onClose, onSaved }) {
@@ -217,12 +221,22 @@ export function EntryForm({ entry, onClose, onSaved }) {
     journal_id: entry?.journal_id || meta?.journals.find(j => j.code === 'OD')?.id || '', date: entry?.date || new Date().toISOString().slice(0, 10),
     label: entry?.label || '', ref: entry?.ref || '',
   }));
-  const [lines, setLines] = useState(() => (entry ? entry.lines.map(l => ({ account: l.account_code, label: l.label || '', debit: l.debit || '', credit: l.credit || '', project_id: l.project_id || '', partner_type: l.partner_type, partner_id: l.partner_id })) : [blankLine(), blankLine()]));
+  const [lines, setLines] = useState(() => (entry ? entry.lines.map(l => ({
+    account: l.account_code, label: l.label || '', debit: l.debit || '', credit: l.credit || '', project_id: l.project_id || '', partner_kind: l.account_partner_kind || null,
+    partner: l.partner_id ? { partner_type: l.partner_type, partner_id: l.partner_id, code: l.partner_code || '', name: partnerName(l) } : null,
+  })) : [blankLine(), blankLine()]));
   const [error, setError] = useState(null);
   const num = v => Number(String(v).replace(/\s/g, '')) || 0;
   const debit = lines.reduce((t, l) => t + num(l.debit), 0);
   const credit = lines.reduce((t, l) => t + num(l.credit), 0);
   const setLine = (i, k, v) => setLines(ls => ls.map((l, j) => (j === i ? { ...l, [k]: v, ...(k === 'debit' && v ? { credit: '' } : k === 'credit' && v ? { debit: '' } : {}) } : l)));
+  // Compte reconnu : sa famille de tiers (411 → clients…) filtre la colonne « Compte tiers » ; un tiers d'une autre famille est retiré
+  const setKind = (i, account) => setLines(ls => ls.map((l, j) => {
+    if (j !== i) return l;
+    const kind = account?.partner_kind || null;
+    return { ...l, partner_kind: kind, partner: kind && l.partner && l.partner.partner_type !== kind ? null : l.partner };
+  }));
+  const missingPartner = lines.some(l => l.account && l.partner_kind && !l.partner?.partner_id);
 
   const save = async ev => {
     ev.preventDefault(); setError(null);
@@ -230,7 +244,7 @@ export function EntryForm({ entry, onClose, onSaved }) {
       journal_id: Number(f.journal_id), date: f.date, label: f.label, ref: f.ref || null,
       lines: lines.filter(l => l.account).map(l => ({
         account: l.account, label: l.label || null, debit: num(l.debit), credit: num(l.credit), project_id: Number(l.project_id) || null,
-        partner_type: l.partner_type || null, partner_id: l.partner_id || null,
+        partner_type: l.partner?.partner_type || null, partner_id: l.partner?.partner_id || null,
       })),
     };
     try {
@@ -246,7 +260,7 @@ export function EntryForm({ entry, onClose, onSaved }) {
           Débit {amt(debit, { zero: '0' })} · Crédit {amt(credit, { zero: '0' })}{debit !== credit && ` · écart ${amt(Math.abs(debit - credit))}`}
         </span>
         <button className="btn btn-ghost" onClick={onClose}>Annuler</button>
-        <button className="btn btn-primary" form="entry-form" disabled={debit !== credit || !debit}>Enregistrer en brouillon</button>
+        <button className="btn btn-primary" form="entry-form" disabled={debit !== credit || !debit || missingPartner} title={missingPartner ? 'Indiquez le tiers des lignes passées sur un compte de tiers' : undefined}>Enregistrer en brouillon</button>
       </>
     )}>
       <form id="entry-form" className="stack" style={{ gap: 12 }} onSubmit={save}>
@@ -262,11 +276,12 @@ export function EntryForm({ entry, onClose, onSaved }) {
           <Field label="Pièce justificative"><input className="input" maxLength={60} value={f.ref} onChange={e => setF(x => ({ ...x, ref: e.target.value }))} placeholder="N° de facture, de reçu…" /></Field>
         </div>
         <div className="table-wrap"><table className="table entry-lines">
-          <thead><tr><th>Compte</th><th>Libellé</th><th>Programme</th><th className="right">Débit</th><th className="right">Crédit</th><th /></tr></thead>
+          <thead><tr><th>Compte</th><th>Compte tiers</th><th>Libellé</th><th>Programme</th><th className="right">Débit</th><th className="right">Crédit</th><th /></tr></thead>
           <tbody>
             {lines.map((l, i) => (
               <tr key={i}>
-                <td style={{ width: 120 }}><AccountInput value={l.account} onChange={v => setLine(i, 'account', v)} /></td>
+                <td style={{ width: 120 }}><AccountInput value={l.account} onChange={v => setLine(i, 'account', v)} onMatch={a => setKind(i, a)} /></td>
+                <td style={{ width: 190 }}><PartnerInput value={l.partner} kind={l.partner_kind} required={!!(l.account && l.partner_kind)} onChange={p => setLine(i, 'partner', p)} /></td>
                 <td><input className="input" value={l.label} onChange={e => setLine(i, 'label', e.target.value)} placeholder={f.label || 'Libellé'} aria-label="Libellé de la ligne" /></td>
                 <td style={{ width: 160 }}>
                   <select className="select" value={l.project_id} onChange={e => setLine(i, 'project_id', e.target.value)} aria-label="Programme">

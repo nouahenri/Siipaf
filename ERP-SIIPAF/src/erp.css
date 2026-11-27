@@ -240,9 +240,21 @@ fieldset { border: none; min-width: 0; }
 .table .group-row td { background: var(--surface-2); font-size: 12px; font-weight: 600; color: var(--ink-2); text-transform: uppercase; letter-spacing: .03em; }
 .entry-lines td { padding: 6px 8px; }
 .entry-lines .input, .entry-lines .select { height: 36px; }
+.entry-lines td { vertical-align: top; }
+/* Compte tiers : code saisi, nom du tiers dessous ; champ obligatoire vide sur un compte de tiers signalé */
+.partner-input .partner-name { max-width: 190px; margin-top: 2px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.partner-input .input[required]:placeholder-shown { border-color: var(--warn, #c98a00); }
 .table tfoot td { border-top: 2px solid var(--border-strong); }
 details > summary { list-style-position: inside; }
-.modal:has(.entry-lines), .modal:has(.wide-form) { width: min(980px, calc(100vw - 32px)); max-width: none; }
+/* Choix d'un import (Plan comptable) : carte cliquable, icône et texte */
+.choice-card { display: flex; gap: 14px; align-items: flex-start; width: 100%; padding: 14px 16px; text-align: left; font: inherit; color: inherit; cursor: pointer;
+  background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); transition: border-color .15s, background .15s; }
+.choice-card:hover, .choice-card:focus-visible { border-color: var(--brand); background: var(--surface-2); }
+.choice-card > svg { flex: none; width: 22px; height: 22px; margin-top: 2px; color: var(--brand); }
+.choice-card > span { display: flex; flex-direction: column; gap: 4px; }
+.modal:has(.wide-form) { width: min(980px, calc(100vw - 32px)); max-width: none; }
+.drawer:has(.entry-detail-lines) { width: min(760px, 100%); }
+.modal:has(.entry-lines) { width: min(1120px, calc(100vw - 32px)); max-width: none; }
 .bar-v.neg { transform-origin: top; }
 .chart .axis-zero { stroke: var(--border-strong); stroke-width: 1.5; }
 .compta-charts .chart { min-height: 240px; }

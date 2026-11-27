@@ -20,12 +20,13 @@ const GUESS = {
 };
 const RIGHT = { ecritures: 'compta:import', plan: 'compta:plan', balance: 'compta:opening' };
 
-export default function SageImport({ onClose, onDone }) {
+/** `only` : types d'import proposés (ex. ['plan'] depuis Plan comptable) ; `title` : titre de la fenêtre. */
+export default function SageImport({ onClose, onDone, only, title = 'Importer un fichier Sage' }) {
   const { can } = useAuth();
   const saved = useSaved();
   const meta = useResource('/admin/erp/compta/import/sage');
-  const kinds = meta.data ? Object.entries(meta.data.kinds).filter(([k]) => can(RIGHT[k])) : [];
-  const [kind, setKind] = useState(() => ['ecritures', 'plan', 'balance'].find(k => can(RIGHT[k])));
+  const kinds = meta.data ? Object.entries(meta.data.kinds).filter(([k]) => can(RIGHT[k]) && (!only || only.includes(k))) : [];
+  const [kind, setKind] = useState(() => ['ecritures', 'plan', 'balance'].find(k => can(RIGHT[k]) && (!only || only.includes(k))));
   const [file, setFile] = useState(null);
   const [sheet, setSheet] = useState(null); // { rows }
   const [hasHeader, setHasHeader] = useState(true);
@@ -90,7 +91,7 @@ export default function SageImport({ onClose, onDone }) {
   const opt = (k, label, hint) => <label className="checkbox" title={hint}><input type="checkbox" checked={!!options[k]} onChange={e => { setOptions(o => ({ ...o, [k]: e.target.checked })); setResult(null); }} />{label}</label>;
 
   return (
-    <Modal title="Importer un fichier Sage" onClose={onClose}
+    <Modal title={title} onClose={onClose}
       footer={<>
         <button className="btn btn-ghost" onClick={onClose}>Fermer</button>
         <button className="btn" disabled={!sheet || missing.length > 0 || !amountsOk || busy} onClick={() => send(true)}><FlaskConical />Simuler</button>
@@ -99,12 +100,12 @@ export default function SageImport({ onClose, onDone }) {
       {!meta.data ? <Skeleton h={200} /> : (
         <div className="stack wide-form" style={{ gap: 14 }}>
           <ErrorBox error={error || meta.error} />
-          <div className="seg" role="group" aria-label="Type d’import">
+          {kinds.length > 1 && <div className="seg" role="group" aria-label="Type d’import">
             {kinds.map(([k, x]) => <button key={k} className={kind === k ? 'active' : ''} onClick={() => changeKind(k)}>{x.label}</button>)}
-          </div>
+          </div>}
           <p className="small muted">
             {kind === 'ecritures' && 'Export des écritures de Sage (une ligne par mouvement). Les lignes sont regroupées par journal, date et n° de pièce ; chaque pièce doit être équilibrée. Réimporter le même fichier ne crée pas de doublon.'}
-            {kind === 'plan' && 'Export du plan comptable de Sage. Les numéros sur 8 chiffres sont rapprochés du plan SIIPAF en ignorant les zéros de fin (41100000 → 411) ; les comptes nouveaux sont créés sous leur compte parent.'}
+            {kind === 'plan' && 'Plan comptable exporté de Sage ou tenu dans Excel (une colonne numéro, une colonne intitulé). Les numéros sur 8 chiffres sont rapprochés du plan SIIPAF en ignorant les zéros de fin (41100000 → 411) ; les comptes nouveaux sont créés sous leur compte parent.'}
             {kind === 'balance' && 'Balance de clôture de l’ancienne comptabilité : elle devient l’écriture de soldes d’ouverture (journal AN) de l’exercice choisi. Débits et crédits doivent s’équilibrer.'}
           </p>
 

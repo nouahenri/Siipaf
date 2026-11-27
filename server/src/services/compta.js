@@ -6,8 +6,9 @@
 const { HttpError, isoDay, json } = require('../lib/http');
 const { isLandType } = require('../lib/domain');
 const {
-  DEFAULT_SETTINGS, METHOD_JOURNAL, checkEntry, splitVat, BALANCE_SHEET, INCOME_STATEMENT, sageDate,
+  DEFAULT_SETTINGS, METHOD_JOURNAL, checkEntry, splitVat, BALANCE_SHEET, INCOME_STATEMENT, sageDate, accountClass, partnerKindOf,
 } = require('../lib/compta');
+const { SYSCOHADA_FULL_PLAN } = require('../lib/syscohadaPlan');
 
 const insertedId = r => (typeof r === 'object' ? r.id : r);
 const day = v => isoDay(v);
@@ -162,13 +163,30 @@ async function entryDetail(db, entryId) {
     .where('e.id', entryId).first('e.*', 'j.code as journal_code', 'j.label as journal_label', 'u.name as validated_by_name');
   if (!e) throw new HttpError(404, 'Écriture introuvable.');
   const lines = await db('acc_lines as l').join('acc_accounts as a', 'a.id', 'l.account_id').leftJoin('projects as p', 'p.id', 'l.project_id')
-    .where('l.entry_id', e.id).orderBy('l.sort').select('l.*', 'a.code as account_code', 'a.label as account_label', 'p.name as project_name');
-  const names = await partnerNames(db, lines);
+    .where('l.entry_id', e.id).orderBy('l.sort').select('l.*', 'a.code as account_code', 'a.label as account_label', 'a.partner_kind as account_partner_kind', 'p.name as project_name');
+  const [names, codes] = await Promise.all([partnerNames(db, lines), partnerCodes(db, lines)]);
   const reversed = await db('acc_entries').where({ reversal_of: e.id }).first('id', 'number', 'status', 'date');
   const reverses = e.reversal_of ? await db('acc_entries').where({ id: e.reversal_of }).first('id', 'number', 'status') : null;
   return {
     ...e, date: day(e.date), reversed_by: reversed ? { ...reversed, date: day(reversed.date) } : null, reverses: reverses || null,
-    lines: lines.map(l => ({ ...l, debit: Number(l.debit), credit: Number(l.credit), partner_name: names[`${l.partner_type}:${l.partner_id}`] || null })),
+    lines: lines.map(l => ({
+      ...l, debit: Number(l.debit), credit: Number(l.credit),
+      partner_name: names[`${l.partner_type}:${l.partner_id}`] || null, partner_code: codes[`${l.partner_type}:${l.partner_id}`] || null,
+    })),
+  };
+}
+
+/** Code de chaque tiers des lignes (code client, F00001, matricule), comme dans la colonne « Compte tiers ». */
+async function partnerCodes(db, lines) {
+  const ids = kind => [...new Set(lines.filter(l => l.partner_type === kind && l.partner_id).map(l => l.partner_id))];
+  const [clients, employees] = await Promise.all([
+    ids('client').length ? db('leads').whereIn('id', ids('client')).select('id', 'client_code') : [],
+    ids('employe').length ? db('employees').whereIn('id', ids('employe')).select('id', 'matricule') : [],
+  ]);
+  return {
+    ...Object.fromEntries(clients.map(c => [`client:${c.id}`, c.client_code || `C${c.id}`])),
+    ...Object.fromEntries(ids('fournisseur').map(id => [`fournisseur:${id}`, `F${String(id).padStart(5, '0')}`])),
+    ...Object.fromEntries(employees.map(x => [`employe:${x.id}`, x.matricule])),
   };
 }
 
@@ -184,6 +202,71 @@ async function partnerNames(db, lines) {
     ...Object.fromEntries(suppliers.map(s => [`fournisseur:${s.id}`, s.name])),
     ...Object.fromEntries(employees.map(e => [`employe:${e.id}`, `${e.last_name} ${e.first_name} (${e.matricule})`])),
   };
+}
+
+// ─── Comptes de tiers (colonne « Compte tiers » de la saisie) ─────────────────
+// Code du tiers, le même que dans l'export Sage : code client, F00001 pour un fournisseur, matricule pour un salarié
+const supplierCode = id => `F${String(id).padStart(5, '0')}`;
+const PARTNER_KIND_LABEL = { client: 'client', fournisseur: 'fournisseur', employe: 'salarié' };
+
+/** Recherche de tiers par code ou nom ; `kind` restreint à une famille (compte 411 → clients, 401 → fournisseurs, 42 → salariés). */
+async function searchPartners(db, { q = '', kind = null, limit = 30 } = {}) {
+  const like = `%${q}%`;
+  const out = [];
+  if (!kind || kind === 'client') {
+    const s = q.match(/^C(\d+)$/i);
+    const rows = await db('leads').where(b => b.whereNotNull('client_code').orWhereExists(db('sales').whereRaw('sales.lead_id = leads.id')))
+      .modify(x => q && x.where(b => b.where('name', 'like', like).orWhere('client_code', 'like', like).orWhere('phone', 'like', like).modify(y => s && y.orWhere('id', Number(s[1])))))
+      .orderBy('name').limit(limit).select('id', 'name', 'client_code');
+    out.push(...rows.map(c => ({ type: 'client', id: c.id, code: c.client_code || `C${c.id}`, name: c.name })));
+  }
+  if (!kind || kind === 'fournisseur') {
+    const f = q.match(/^F0*(\d+)$/i);
+    const rows = await db('suppliers').modify(x => q && x.where(b => b.where('name', 'like', like).modify(y => f && y.orWhere('id', Number(f[1])))))
+      .orderBy([{ column: 'active', order: 'desc' }, { column: 'name' }]).limit(limit).select('id', 'name', 'active');
+    out.push(...rows.map(x => ({ type: 'fournisseur', id: x.id, code: supplierCode(x.id), name: x.name, inactive: !x.active })));
+  }
+  if ((!kind || kind === 'employe') && await db.schema.hasTable('employees')) {
+    const rows = await db('employees').modify(x => q && x.where(b => b.where('last_name', 'like', like).orWhere('first_name', 'like', like).orWhere('matricule', 'like', like)))
+      .orderBy(['last_name', 'first_name']).limit(limit).select('id', 'last_name', 'first_name', 'matricule', 'end_date');
+    out.push(...rows.map(x => ({ type: 'employe', id: x.id, code: x.matricule, name: `${x.last_name} ${x.first_name}`, inactive: !!x.end_date })));
+  }
+  return out.slice(0, limit);
+}
+
+/**
+ * Saisie manuelle : sur un compte de tiers (clients 411…, fournisseurs 401…, salariés 421/422…), le tiers est obligatoire
+ * et doit être de la bonne famille, comme le compte collectif de Sage ; il doit exister. Ailleurs, un tiers reste permis
+ * (les écritures automatiques d'une vente portent le client sur toutes leurs lignes).
+ */
+async function assertLinePartners(db, lines) {
+  const codes = [...new Set(lines.map(l => l.account).filter(Boolean))];
+  const accounts = Object.fromEntries((await db('acc_accounts').whereIn('code', codes).select('code', 'partner_kind')).map(a => [a.code, a.partner_kind]));
+  const tables = { client: 'leads', fournisseur: 'suppliers', employe: 'employees' };
+  const errors = [];
+  for (const [i, l] of lines.entries()) {
+    const kind = accounts[l.account];
+    if (kind && (!l.partner_id || l.partner_type !== kind)) {
+      errors.push(`Ligne ${i + 1} : le compte ${l.account} est un compte de tiers ${PARTNER_KIND_LABEL[kind]}s, indiquez le ${PARTNER_KIND_LABEL[kind]} dans la colonne « Compte tiers ».`);
+    } else if (l.partner_id && l.partner_type && !(await db(tables[l.partner_type]).where({ id: l.partner_id }).first('id'))) {
+      errors.push(`Ligne ${i + 1} : tiers introuvable.`);
+    }
+  }
+  if (errors.length) throw new HttpError(400, errors.join(' '));
+}
+
+// ─── Plan SYSCOHADA révisé complet (livré avec l'ERP) ─────────────────────────
+/** Comptes du plan complet absents du plan de l'ERP, dans l'ordre du plan. */
+async function syscohadaMissing(db) {
+  const have = new Set(await db('acc_accounts').pluck('code'));
+  return SYSCOHADA_FULL_PLAN.filter(([code]) => !have.has(code));
+}
+/** Ajoute les comptes absents (livrés, actifs) ; les comptes existants gardent leur intitulé et leur état. */
+async function importSyscohadaPlan(trx) {
+  const missing = await syscohadaMissing(trx);
+  const rows = missing.map(([code, label]) => ({ code, label, class: accountClass(code), partner_kind: partnerKindOf(code), active: true, system: true }));
+  for (let i = 0; i < rows.length; i += 100) await trx('acc_accounts').insert(rows.slice(i, i + 100));
+  return rows.length;
 }
 
 // ─── Écritures automatiques (données du dashboard et de l'ERP) ─────────────────
@@ -721,4 +804,5 @@ module.exports = { payOrderAdvance, applyOrderAdvances,
   getSettings, saveSettings, fiscalYearFor, assertWritable, createEntry, validateEntry, updateDraft, deleteDraft, reverseEntry, entryDetail,
   syncAutoEntries, pendingSync, tick, treasuryStatus, treasuryTick, nextPurchaseNumber, validatePurchase, payPurchase,
   trialBalance, generalLedger, financialStatements, monthlySeries, vatReport, projectMargins, partnerBalances, treasury, sageExport, openingFromPrevious, linesQuery,
+  searchPartners, assertLinePartners, syscohadaMissing, importSyscohadaPlan, supplierCode,
 };

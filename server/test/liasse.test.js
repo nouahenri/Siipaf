@@ -23,9 +23,14 @@ before(async () => {
   await entry('OD', 'Apport en capital', [{ account: '521100', debit: 10000000 }, { account: '101', credit: 10000000 }]);
   await entry('OD', 'Véhicule', [{ account: '245', debit: 4000000 }, { account: '521100', credit: 4000000 }]);
   await entry('OD', 'Dotation', [{ account: '681', debit: 800000 }, { account: '284', credit: 800000 }]);
-  await entry('OD', 'Vente de terrain', [{ account: '4111', debit: 6000000 }, { account: '702120', credit: 6000000 }]);
-  await entry('OD', 'Sous-traitance', [{ account: '621100', debit: 2000000 }, { account: '4011', credit: 2000000 }]);
-  await entry('OD', 'Client créditeur', [{ account: '521100', debit: 300000 }, { account: '4191', credit: 300000 }]);
+  // Comptes de tiers : client et fournisseur obligatoires sur 41 et 40 (colonne « Compte tiers » de la saisie)
+  const [clientId] = await db('leads').insert({ name: 'Client liasse', phone: '0700000001', client_code: 'SIIPAF-LIASSE-01' });
+  const client = { partner_type: 'client', partner_id: typeof clientId === 'object' ? clientId.id : clientId };
+  const sup = (await comptable.post(`${C}/suppliers`).send({ name: 'Fournisseur liasse', kind: 'sous_traitant', expense_account: '621100' })).body;
+  const fournisseur = { partner_type: 'fournisseur', partner_id: sup.id };
+  await entry('OD', 'Vente de terrain', [{ account: '4111', debit: 6000000, ...client }, { account: '702120', credit: 6000000 }]);
+  await entry('OD', 'Sous-traitance', [{ account: '621100', debit: 2000000 }, { account: '4011', credit: 2000000, ...fournisseur }]);
+  await entry('OD', 'Client créditeur', [{ account: '521100', debit: 300000 }, { account: '4191', credit: 300000, ...client }]);
 });
 after(() => db.destroy());
 

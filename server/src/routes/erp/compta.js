@@ -5,6 +5,7 @@ const { ah, parse, idParam, HttpError, isoDay } = require('../../lib/http');
 const { requirePermission } = require('../../auth');
 const { JOURNAL_KINDS, REVENUE_MODES, accountClass, partnerKindOf, splitVat } = require('../../lib/compta');
 const ct = require('../../services/compta');
+const { SYSCOHADA_FULL_PLAN } = require('../../lib/syscohadaPlan');
 const lieux = require('../../services/lieux');
 const { progressIndex, clientsProgress } = require('../../services/clients');
 const fs = require('fs');
@@ -48,7 +49,7 @@ module.exports = function comptaRoutes(db) {
     if (Array.isArray(v)) return v.map(maskPay);
     if (!v || typeof v !== 'object') return v;
     const out = Object.fromEntries(Object.entries(v).map(([k, x]) => [k, maskPay(x)]));
-    if (out.partner_type === 'employe' && typeof out.label === 'string' && PAY_LINE.test(out.label)) Object.assign(out, { label: 'Salaire d’un employé (détail réservé à la Paie)', partner_id: null, partner_name: null });
+    if (out.partner_type === 'employe' && typeof out.label === 'string' && PAY_LINE.test(out.label)) Object.assign(out, { label: 'Salaire d’un employé (détail réservé à la Paie)', partner_id: null, partner_name: null, partner_code: null });
     return out;
   };
   r.use((req, res, next) => {
@@ -85,7 +86,27 @@ module.exports = function comptaRoutes(db) {
     }
     if (req.query.class) q.where('class', Number(req.query.class));
     if (req.query.active === '1') q.where('active', true);
-    res.json((await q.limit(2000)).map(a => ({ ...a, active: !!a.active, system: !!a.system })));
+    if (req.query.limit) q.limit(Math.min(Math.max(Number(req.query.limit) || 0, 1), 5000));
+    else q.limit(5000); // plan SYSCOHADA complet (≈ 1 500 comptes) et sous-comptes SIIPAF
+    res.json((await q).map(a => ({ ...a, active: !!a.active, system: !!a.system })));
+  }));
+
+  // Plan SYSCOHADA révisé complet, livré avec l'ERP : aperçu des comptes absents, puis ajout (rien n'est renommé ni supprimé)
+  r.get('/accounts/syscohada', requirePermission('compta:plan'), ah(async (req, res) => {
+    const missing = await ct.syscohadaMissing(db);
+    const byClass = {};
+    for (const [code] of missing) byClass[code[0]] = (byClass[code[0]] || 0) + 1;
+    res.json({ total: SYSCOHADA_FULL_PLAN.length, missing: missing.length, by_class: byClass, preview: missing.slice(0, 40).map(([code, label]) => ({ code, label })) });
+  }));
+  r.post('/accounts/syscohada', requirePermission('compta:plan'), ah(async (req, res) => {
+    const created = await db.transaction(trx => ct.importSyscohadaPlan(trx));
+    res.json({ created });
+  }));
+
+  // Comptes de tiers pour la saisie : clients (code client), fournisseurs (F00001) et salariés (matricule)
+  r.get('/partners', requirePermission('compta:read'), ah(async (req, res) => {
+    const kind = ['client', 'fournisseur', 'employe'].includes(req.query.kind) ? req.query.kind : null;
+    res.json(await ct.searchPartners(db, { q: String(req.query.q || '').trim(), kind, limit: 30 }));
   }));
 
   r.post('/accounts', requirePermission('compta:plan'), ah(async (req, res) => {
@@ -216,12 +237,14 @@ module.exports = function comptaRoutes(db) {
 
   r.post('/entries', requirePermission('compta:entries'), ah(async (req, res) => {
     const data = parse(entrySchema, req.body);
+    await ct.assertLinePartners(db, data.lines);
     const e = await db.transaction(trx => ct.createEntry(trx, { ...data, journal: data.journal_id, userId: req.user.id }));
     res.status(201).json(await ct.entryDetail(db, e.id));
   }));
 
   r.patch('/entries/:id', requirePermission('compta:entries'), ah(async (req, res) => {
     const data = parse(entrySchema.partial(), req.body);
+    if (data.lines) await ct.assertLinePartners(db, data.lines);
     await db.transaction(trx => ct.updateDraft(trx, idParam(req), data));
     res.json(await ct.entryDetail(db, idParam(req)));
   }));
