@@ -241,9 +241,25 @@ fieldset { border: none; min-width: 0; }
 .entry-lines td { padding: 6px 8px; }
 .entry-lines .input, .entry-lines .select { height: 36px; }
 .entry-lines td { vertical-align: top; }
-/* Compte tiers : code saisi, nom du tiers dessous ; champ obligatoire vide sur un compte de tiers signalé */
+/* Compte tiers : code choisi, nom du tiers dessous ; champ obligatoire vide sur un compte de tiers signalé */
 .partner-input .partner-name { max-width: 190px; margin-top: 2px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.partner-input .input[required]:placeholder-shown { border-color: var(--warn, #c98a00); }
+.partner-trigger { display: flex; align-items: center; justify-content: space-between; gap: 6px; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.partner-trigger > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.partner-trigger svg { width: 15px; height: 15px; flex-shrink: 0; color: var(--ink-3); }
+.partner-trigger[aria-expanded="true"] { border-color: var(--focus); box-shadow: 0 0 0 3px rgba(43, 108, 176, .15); }
+.partner-trigger.is-missing { border-color: var(--warn, #c98a00); }
+/* Menu du compte tiers : barre de recherche en tête, liste qui défile dessous (rendu au-dessus de la fenêtre de saisie) */
+.partner-pop { position: fixed; z-index: 55; display: flex; flex-direction: column; min-height: 120px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); box-shadow: var(--shadow-lg); overflow: hidden; }
+.partner-pop-search { position: relative; padding: 8px; border-bottom: 1px solid var(--border); }
+.partner-pop-search svg { position: absolute; left: 19px; top: 50%; transform: translateY(-50%); width: 16px; height: 16px; color: var(--ink-3); pointer-events: none; }
+.partner-pop-search .input { height: 36px; padding-left: 34px; }
+.partner-pop ul { list-style: none; margin: 0; padding: 4px; overflow-y: auto; flex: 1 1 auto; min-height: 0; }
+.partner-pop li { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: var(--radius-sm); cursor: pointer; overflow-wrap: anywhere; }
+.partner-pop li[aria-selected="true"] { background: var(--surface-2); box-shadow: inset 3px 0 0 var(--focus); }
+.partner-pop li.is-current strong::after { content: ' ✓'; color: var(--ok); }
+.partner-pop > p { margin: 0; padding: 12px; }
+.partner-pop .partner-pop-hint { padding: 8px 12px; border-top: 1px solid var(--border); }
+.partner-pop-clear { margin: 4px; align-self: flex-start; }
 .table tfoot td { border-top: 2px solid var(--border-strong); }
 details > summary { list-style-position: inside; }
 /* Choix d'un import (Plan comptable) : carte cliquable, icône et texte */

@@ -1,5 +1,7 @@
 /** Briques partagées du module Comptabilité. */
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { ChevronDown, Search, X } from 'lucide-react';
 import { api } from '@admin/lib/api';
 
 let cache = null;
@@ -54,34 +56,114 @@ export function AccountInput({ value, onChange, onMatch, placeholder = 'Compte',
 
 export const PARTNER_KINDS = { client: 'Client', fournisseur: 'Fournisseur', employe: 'Salarié' };
 
+const PARTNER_PLURAL = { client: 'clients', fournisseur: 'fournisseurs', employe: 'salariés' };
+
 /**
- * Compte tiers d'une ligne d'écriture : code client, F00001 (fournisseur) ou matricule (salarié), recherché par code ou
- * nom. `kind` restreint à la famille du compte de tiers (411 → clients…) ; `value` : { partner_type, partner_id, code, name }.
+ * Compte tiers d'une ligne d'écriture : code client, F00001 (fournisseur) ou matricule (salarié). Le champ ouvre un menu
+ * avec sa barre de recherche (nom, code ou téléphone) ; `kind` restreint à la famille du compte de tiers (411 → clients…).
+ * `value` : { partner_type, partner_id, code, name }. Le menu est rendu hors de la fenêtre de saisie pour ne pas être rogné
+ * par le tableau des lignes, qui défile.
  */
 export function PartnerInput({ value, kind, onChange, required }) {
   const id = useId();
-  const [text, setText] = useState(value?.code || '');
-  const [options, setOptions] = useState([]);
-  useEffect(() => { setText(value?.code || ''); }, [value?.partner_type, value?.partner_id, value?.code]);
+  const triggerRef = useRef(null);
+  const panelRef = useRef(null);
+  const searchRef = useRef(null);
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState('');
+  const [pos, setPos] = useState(null);
+  const [active, setActive] = useState(0);
+  const [result, setResult] = useState({ key: null, rows: [], error: false });
+  const key = `${kind || ''}|${q.trim()}`;
+  const loading = open && result.key !== key;
+  const rows = loading ? [] : result.rows;
+
   useEffect(() => {
-    const q = text.trim();
-    if (value?.code && q === value.code) return undefined;
-    const t = setTimeout(() => api.get(`/admin/erp/compta/partners?${new URLSearchParams({ q, ...(kind ? { kind } : {}) })}`).then(setOptions).catch(() => {}), 200);
-    return () => clearTimeout(t);
-  }, [text, kind, value?.code]);
-  const pick = v => {
-    setText(v);
-    const p = options.find(o => o.code.toLowerCase() === v.trim().toLowerCase());
-    if (p) onChange({ partner_type: p.type, partner_id: p.id, code: p.code, name: p.name });
-    else if (value?.partner_id) onChange(null);
+    if (!open) return undefined;
+    let live = true;
+    const t = setTimeout(() => api.get(`/admin/erp/compta/partners?${new URLSearchParams({ q: q.trim(), ...(kind ? { kind } : {}) })}`)
+      .then(r => live && setResult({ key, rows: r, error: false }))
+      .catch(() => live && setResult({ key, rows: [], error: true })), q ? 200 : 0);
+    return () => { live = false; clearTimeout(t); };
+  }, [open, key]);
+  useEffect(() => { setActive(0); }, [key]);
+
+  // Position du menu sous le champ (au-dessus s'il manque de place), suivie au défilement et au redimensionnement
+  useLayoutEffect(() => {
+    if (!open) return undefined;
+    const place = () => {
+      const r = triggerRef.current?.getBoundingClientRect();
+      if (!r) return;
+      const width = Math.max(r.width, 340);
+      const left = Math.max(8, Math.min(r.left, window.innerWidth - width - 8));
+      const below = window.innerHeight - r.bottom - 8;
+      const up = below < 260 && r.top > below;
+      setPos({ left, width, ...(up ? { bottom: window.innerHeight - r.top + 4, maxHeight: r.top - 12 } : { top: r.bottom + 4, maxHeight: below - 4 }) });
+    };
+    place();
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, true);
+    return () => { window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true); };
+  }, [open]);
+  useEffect(() => {
+    if (!open) return undefined;
+    const outside = e => { if (!panelRef.current?.contains(e.target) && !triggerRef.current?.contains(e.target)) setOpen(false); };
+    document.addEventListener('mousedown', outside);
+    return () => document.removeEventListener('mousedown', outside);
+  }, [open]);
+  useEffect(() => { panelRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }); }, [active]);
+
+  const show = (initial = '') => { setQ(initial); setOpen(true); };
+  const close = (refocus = true) => { setOpen(false); if (refocus) triggerRef.current?.focus(); };
+  const select = p => { onChange({ partner_type: p.type, partner_id: p.id, code: p.code, name: p.name }); close(); };
+  const triggerKey = e => {
+    if (['ArrowDown', 'Enter', ' '].includes(e.key)) { e.preventDefault(); show(); }
+    else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); show(e.key); } // saisie directe du code ou du nom
+    else if ((e.key === 'Backspace' || e.key === 'Delete') && value?.partner_id) { e.preventDefault(); onChange(null); }
   };
+  const searchKey = e => {
+    if (e.key === 'Escape') { e.preventDefault(); e.nativeEvent.stopPropagation(); close(); } // ferme le menu, pas la fenêtre de saisie
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (rows.length) setActive(i => (e.key === 'ArrowDown' ? Math.min(i + 1, rows.length - 1) : Math.max(i - 1, 0))); }
+    else if (e.key === 'Enter') { e.preventDefault(); if (rows[active]) select(rows[active]); }
+    else if (e.key === 'Tab') close(false);
+  };
+
   const missing = required && !value?.partner_id;
+  const label = kind ? PARTNER_KINDS[kind] : 'Tiers';
   return (
     <div className="partner-input">
-      <input className="input tabular" list={id} value={text} onChange={e => pick(e.target.value)} placeholder={kind ? PARTNER_KINDS[kind] : 'Tiers'}
-        aria-label="Compte tiers" aria-invalid={missing && text ? true : undefined} required={required} title={value?.name || (kind ? `Compte de tiers : ${PARTNER_KINDS[kind].toLowerCase()} obligatoire` : 'Facultatif')} />
-      <datalist id={id}>{options.map(o => <option key={`${o.type}:${o.id}`} value={o.code}>{`${o.name}${kind ? '' : ` · ${PARTNER_KINDS[o.type]}`}${o.inactive ? ' (inactif)' : ''}`}</option>)}</datalist>
+      <button type="button" ref={triggerRef} className={`input partner-trigger${missing ? ' is-missing' : ''}`} onClick={() => (open ? close() : show())} onKeyDown={triggerKey}
+        aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? `${id}-panel` : undefined} aria-label={`Compte tiers${value?.code ? ` : ${value.code} ${value.name || ''}` : ''}`}
+        title={value?.name || (kind ? `Compte de tiers : ${PARTNER_KINDS[kind].toLowerCase()} obligatoire` : 'Facultatif')}>
+        <span className={value?.code ? 'tabular' : 'muted'}>{value?.code || label}</span>
+        <ChevronDown aria-hidden="true" />
+      </button>
       {value?.name && <div className="small muted partner-name" title={value.name}>{value.name}</div>}
+      {open && pos && createPortal(
+        <div ref={panelRef} id={`${id}-panel`} className="partner-pop" style={pos}
+          onMouseUp={() => { if (!panelRef.current?.contains(document.activeElement)) searchRef.current?.focus(); }}>
+          <div className="partner-pop-search">
+            <Search aria-hidden="true" />
+            <input ref={searchRef} autoFocus className="input" value={q} onChange={e => setQ(e.target.value)} onKeyDown={searchKey} autoComplete="off" role="combobox"
+              aria-expanded="true" aria-controls={`${id}-list`} aria-autocomplete="list" aria-activedescendant={rows[active] ? `${id}-opt-${active}` : undefined}
+              placeholder="Nom, code ou téléphone…" aria-label={`Rechercher ${kind ? `un ${label.toLowerCase()}` : 'un tiers'} par nom, code ou téléphone`} />
+          </div>
+          <ul id={`${id}-list`} role="listbox" aria-label={kind ? `Comptes ${PARTNER_PLURAL[kind]}` : 'Comptes tiers'} hidden={!rows.length}>
+            {rows.map((o, i) => (
+              <li key={`${o.type}:${o.id}`} id={`${id}-opt-${i}`} role="option" aria-selected={i === active}
+                className={value?.partner_type === o.type && value?.partner_id === o.id ? 'is-current' : undefined}
+                onMouseDown={e => e.preventDefault()} onMouseEnter={() => setActive(i)} onClick={() => select(o)}>
+                <strong className="tabular">{o.code}</strong>
+                <span className="small muted">{o.name}{kind ? '' : ` · ${PARTNER_KINDS[o.type]}`}{o.inactive ? ' (inactif)' : ''}</span>
+              </li>
+            ))}
+          </ul>
+          {!rows.length && <p className="small muted" role="status">{loading ? 'Recherche…' : result.error ? 'Recherche indisponible, réessayez.' : q.trim() ? 'Aucun tiers ne correspond à cette recherche.' : 'Aucun tiers enregistré.'}</p>}
+          {Object.keys(PARTNER_KINDS).some(k => rows.filter(o => o.type === k).length >= 30) && (
+            <p className="small muted partner-pop-hint">Seuls les 30 premiers {kind ? PARTNER_PLURAL[kind] : 'de chaque famille'} s'affichent : précisez la recherche.</p>
+          )}
+          {value?.partner_id && <button type="button" className="btn btn-sm btn-ghost partner-pop-clear" onMouseDown={e => e.preventDefault()} onClick={() => { onChange(null); close(); }}><X />Retirer le tiers</button>}
+        </div>, document.body)}
     </div>
   );
 }

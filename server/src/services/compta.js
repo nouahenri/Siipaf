@@ -231,7 +231,7 @@ async function searchPartners(db, { q = '', kind = null, limit = 30 } = {}) {
       .orderBy(['last_name', 'first_name']).limit(limit).select('id', 'last_name', 'first_name', 'matricule', 'end_date');
     out.push(...rows.map(x => ({ type: 'employe', id: x.id, code: x.matricule, name: `${x.last_name} ${x.first_name}`, inactive: !!x.end_date })));
   }
-  return out.slice(0, limit);
+  return out; // `limit` par famille : sans filtre, les clients ne masquent plus les fournisseurs et salariés
 }
 
 /**
