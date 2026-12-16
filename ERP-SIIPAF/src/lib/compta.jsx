@@ -88,17 +88,16 @@ export function PartnerInput({ value, kind, onChange, required }) {
   }, [open, key]);
   useEffect(() => { setActive(0); }, [key]);
 
-  // Position du menu sous le champ (au-dessus s'il manque de place), suivie au défilement et au redimensionnement
+  // Menu toujours au-dessus du champ (choix du client), sur toute la hauteur libre jusqu'en haut de la fenêtre ;
+  // suivi au défilement et au redimensionnement
   useLayoutEffect(() => {
     if (!open) return undefined;
     const place = () => {
       const r = triggerRef.current?.getBoundingClientRect();
       if (!r) return;
-      const width = Math.max(r.width, 340);
+      const width = Math.min(Math.max(r.width, 440), window.innerWidth - 16);
       const left = Math.max(8, Math.min(r.left, window.innerWidth - width - 8));
-      const below = window.innerHeight - r.bottom - 8;
-      const up = below < 260 && r.top > below;
-      setPos({ left, width, ...(up ? { bottom: window.innerHeight - r.top + 4, maxHeight: r.top - 12 } : { top: r.bottom + 4, maxHeight: below - 4 }) });
+      setPos({ left, width, bottom: window.innerHeight - r.top + 4, maxHeight: Math.max(r.top - 12, 160) });
     };
     place();
     window.addEventListener('resize', place);
