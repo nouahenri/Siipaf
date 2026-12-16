@@ -3,7 +3,23 @@
 > Document de reprise pour continuer le travail dans une nouvelle discussion.
 > **Dernière mise à jour : 16 décembre 2026.**
 >
-> **API / DASHBOARD / ERP EN PRODUCTION : release `afec072` (16/12, ~09 h 26 heure serveur)**, demande du client (« mets en
+> **API / DASHBOARD / ERP EN PRODUCTION : release `c3fcefc` (16/12, ~10 h 01 heure serveur)**, demande du client (« tu
+> mettras en ligne par la suite ; commite et pousse sur la branche habituelle »). **Branche poussée**
+> (`adb2ed3..c3fcefc`). Choix du client : le menu **Compte tiers s'ouvre toujours vers le haut**, jamais vers le bas, sur
+> toute la hauteur libre jusqu'en haut de la fenêtre, 440 px de large (`place()` dans `PartnerInput`). Serveur :
+> **semver 7.8.5 → 7.8.6** (GHSA-rfgr-cjwv-66j6, dépendance de `jsonwebtoken`), `package-lock.json` seul. Suite complète
+> **562/562**. Le client a demandé de ne plus vérifier les thèmes clair/sombre pour ce type de retouche. Livraison
+> `deploy/livraison-c3fcefc.zip` (7 206 556 o, sha256 `6366a46b…`) = `siipaf-api-c3fcefc.zip` (sha256 `f43a756e…`, 370
+> fichiers) + `update-c3fcefc.sh` ; ERP `index-CBr8eeY3.js`. Terminal : empreinte OK, sauvegardes
+> `~/sauvegardes/deploiement-c3fcefc-20261216-100137/`, aucune migration, `DEPLOY_OK c3fcefc`. **Piège CloudLinux** :
+> `npm install --omit=dev` a répondu « up to date » et laissé semver 7.8.5 dans le `node_modules` lié (le lockfile du
+> serveur disait pourtant 7.8.6, d'où un `npm audit` à 0 trompeur) → corrigé à la main par
+> `npm install semver@7.8.6 --no-save --omit=dev` (environnement `nodevenv` activé) puis redémarrage, santé `{"ok":true}`,
+> contrôle `require('semver/package.json').version` = 7.8.6. **Pour une future montée de dépendance indirecte :
+> vérifier la version réellement chargée** (le script ne le fait pas). Vérifié : 4 sites + santé + projets en 200,
+> `/compta/partners` → 401, bundle ERP en ligne identique au build (1 635 221 o).
+>
+> **Production précédente : release `afec072` (16/12, ~09 h 26 heure serveur)**, demande du client (« mets en
 > ligne », « tu peux arrêter les tests et faire la mise en ligne »). **ERP › Écritures › Compte tiers** : la liste native
 > du navigateur (sans recherche) est remplacée par un menu (`PartnerInput`, `ERP-SIIPAF/src/lib/compta.jsx`) : barre de
 > recherche en tête (nom, code ou téléphone, focus automatique), flèches + Entrée ou clic, frappe directe sur le champ =
