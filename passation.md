@@ -1,9 +1,29 @@
 # Passation — Plateforme SIIPAF
 
 > Document de reprise pour continuer le travail dans une nouvelle discussion.
-> **Dernière mise à jour : 27 novembre 2026.**
+> **Dernière mise à jour : 16 décembre 2026.**
 >
-> **API / DASHBOARD / ERP EN PRODUCTION : release `4f8418b` (27/11, ~15 h 07 heure serveur)**, demande du client (« Oui,
+> **API / DASHBOARD / ERP EN PRODUCTION : release `afec072` (16/12, ~09 h 26 heure serveur)**, demande du client (« mets en
+> ligne », « tu peux arrêter les tests et faire la mise en ligne »). **ERP › Écritures › Compte tiers** : la liste native
+> du navigateur (sans recherche) est remplacée par un menu (`PartnerInput`, `ERP-SIIPAF/src/lib/compta.jsx`) : barre de
+> recherche en tête (nom, code ou téléphone, focus automatique), flèches + Entrée ou clic, frappe directe sur le champ =
+> recherche, Retour arrière vide le champ, « Retirer le tiers », Échap ferme le menu sans fermer la saisie (arrêt de la
+> propagation native), menu en portail `position: fixed` (au-dessus du champ s'il manque de place) pour ne pas être rogné
+> par le tableau des lignes. Serveur : `searchPartners` applique la limite de 30 **par famille** (sans filtre, les 30
+> premiers clients masquaient fournisseurs et salariés). Vérifié sur la démo (sombre et clair : compte 411 → clients
+> seulement, « BTP » → fournisseurs, choix, retrait, Échap). **Suite complète interrompue à la demande du client** ;
+> `test/plan-syscohada-tiers.test.js` 4/4. Commit fait avec `-c user.name/user.email` (identité absente du
+> `.gitconfig` global). Copie `../siipaf-deploy` sur `afec072`, ERP seul recompilé (`index-C7adlNpJ.js`, admin et client
+> identiques à 4f8418b). `deploy/livraison-afec072.zip` (7 206 533 o, sha256 `618b5f34…`) = `siipaf-api-afec072.zip`
+> (sha256 `9030e041…`, 370 fichiers) + `update-afec072.sh`. Dépôt : champ fichier ajouté à `upload-ajax.html` +
+> `Fileman/upload_files` (session `cpsess9673037802`). Terminal : empreinte OK, sauvegardes
+> `~/sauvegardes/deploiement-afec072-20261216-092648/`, aucune migration, `{"ok":true}`, `DEPLOY_OK afec072`. Vérifié :
+> 4 sites + santé en 200, `/compta/partners` → 401 sans session, bundle ERP en ligne identique au build (1 635 263 o).
+> **Branche non poussée.** Écran non revu connecté en production. **npm signale 1 faille modérée** (`semver` 7.x, ReDoS
+> sur l'analyse de plages, GHSA-rfgr-cjwv-66j6), dépendance indirecte non utilisée par notre code : `npm audit fix` à
+> faire dans une prochaine livraison.
+>
+> **Production précédente : release `4f8418b` (27/11, ~15 h 07 heure serveur)**, demande du client (« Oui,
 > mets en ligne »). Copie propre `../siipaf-deploy` sur `4f8418b`, builds (admin `index-B1jvtXsb.js` et client
 > `index-CVw21ZMg.js` identiques à de5bc14 ; ERP `index-BmJGSCtN.js`). `deploy/livraison-4f8418b.zip` (7 204 544 o, sha256
 > `8d6023e6…`) = `siipaf-api-4f8418b.zip` (sha256 `be35bd79…`, 370 fichiers) + `update-4f8418b.sh` (copié de de5bc14).
