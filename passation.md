@@ -1,7 +1,26 @@
 # Passation — Plateforme SIIPAF
 
 > Document de reprise pour continuer le travail dans une nouvelle discussion.
-> **Dernière mise à jour : 16 décembre 2026.**
+> **Dernière mise à jour : 1er janvier 2027.**
+>
+> **COMMITTÉ EN LOCAL, NI POUSSÉ NI EN LIGNE (01/01/2027) — dossiers de vente séparés de la comptabilité.** Défaut signalé :
+> l'historique Sage importé et les versements saisis dans les dossiers comptaient deux fois. Demande du comptable en chef,
+> confirmée par le client (« Oui, séparation totale »). Réglage `sales_linked` (Comptabilité › Réglages › Règles comptables),
+> **faux par défaut, donc actif en production dès la mise en ligne, sans migration**. Séparés : `syncAutoEntries` ne crée rien,
+> `pendingSync` = 0, `unsyncedCash` = [] (caisse, journées, plafond), alertes « à synchroniser » marquées lues. Le dossier garde
+> versements, solde, reçus et espace client. ERP : « Synchroniser » masqué ; « Versement client » et versements à confirmer
+> dans **Comptabilité › Dossiers de vente** (liens des notifications aussi). « Reliés » rétablit l'ancien fonctionnement, avec
+> confirmation (risque de double compte). Les encaissements de clients se saisissent donc aussi en Caisse ou dans Écritures.
+> Autre correctif : une espace collée autour du mot de passe ne bloque plus la connexion (`checkTypedPassword`).
+> Suite complète 563 : 562 réussis, le dernier (date) corrigé puis rejoué. Horloge figée au 20/11 dans `compta`, `parc-compta` et `rh-apps` (ils échouaient dès le 1er janvier).
+>
+> **Constats en production (lecture seule, 01/01/2027)** : 571100 = −2 335 800 dans les livres, écran Caisse = 223 553 200 ;
+> l'écart (225 889 000) est exactement celui des 359 versements en espèces sans écriture. Après la mise en ligne, la Caisse
+> affichera donc **−2 335 800** : il manque des entrées dans l'historique. Le client dit que tous les dossiers ne sont pas
+> encore saisis ; les compléter **ne changera plus** la caisse, il faut saisir ces espèces en Caisse ou dans Écritures. Versements
+> espèces de 2026 à pointer : 11 502 000 sans correspondance certaine, 7 993 000 (9 versements) postérieurs au 05/11.
+> **Ne pas cliquer sur « Synchroniser » en production avant la mise en ligne** (jusqu'à 587 écritures en double).
+> **Exercice 2027 à créer : le comptable s'en charge** (le seul exercice s'arrête au 31/12/2026).
 >
 > **API / DASHBOARD / ERP EN PRODUCTION : release `c3fcefc` (16/12, ~10 h 01 heure serveur)**, demande du client (« tu
 > mettras en ligne par la suite ; commite et pousse sur la branche habituelle »). **Branche poussée**
