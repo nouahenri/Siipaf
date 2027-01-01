@@ -3,6 +3,17 @@
 > Document de reprise pour continuer le travail dans une nouvelle discussion.
 > **Dernière mise à jour : 1er janvier 2027.**
 >
+> **LIVRAISON `3169e99` PRÊTE, PAS EN LIGNE NI POUSSÉE (01/01/2027)** — sécurité : **mysql2 3.24.6 → 3.27.0**
+> (GHSA-f763-mv98-7rv9 ; `npm audit` à 0). Suite **563/563** ; SQL envoyé identique entre les deux versions sur 39 requêtes
+> types. Pas de MySQL sur ce poste : la lecture de la vraie base n'est vérifiée qu'au déploiement, par `verif-mysql2.cjs`
+> (chaque table lue par les deux versions, transaction en lecture seule, arrêt avant tout changement au moindre écart).
+> `deploy/livraison-3169e99.zip` (8 458 936 o, sha256 `076d4fae…`) = `siipaf-api-3169e99.zip` (sha256 `d1af5d4c…`, 370
+> fichiers) + `update-3169e99.sh` + `verif-mysql2.cjs` + `verif-dependances.cjs` + `verif-mysql2-3169e99/`. Aucune migration,
+> interfaces inchangées. Commande : `cd ~ && unzip -oq livraison-3169e99.zip && bash update-3169e99.sh 2>&1 | tee ~/deploiement-3169e99.log`.
+> **Nouveau modèle de script, à copier pour les prochaines livraisons** (retirer l'essai mysql2) : les versions installées sont
+> comparées à `package-lock.json` et remises à niveau (fin du piège semver) ; en cas d'échec, la base n'est réimportée que si une
+> migration a été tentée (avant, toute erreur de santé effaçait les saisies faites depuis la sauvegarde). Simulé dans 6 cas.
+>
 > **API / DASHBOARD / ERP EN PRODUCTION : release `5b03782` (01/01/2027, 12 h 48 heure serveur)**, accord du client (« Oui, mets
 > en ligne », connexion cPanel faite par lui). Branche poussée. `deploy/livraison-5b03782.zip` (7 207 429 o, sha256 `da731a90…`)
 > = `siipaf-api-5b03782.zip` (sha256 `b1c0ac7e…`, 370 fichiers) + `update-5b03782.sh` ; ERP `index-CDweLLKU.js`, admin et client
@@ -12,7 +23,7 @@
 > santé en 200, `/compta/meta` → 401 sans session, bundle identique au build ; connecté (lecture seule) : `sales_linked` faux,
 > caisse −2 335 800, 0 à synchroniser, 1119 écritures inchangées.
 > **À prévoir** : faille `mysql2` <= 3.24.6 (GHSA-f763-mv98-7rv9, élevée), seulement si `NO_BACKSLASH_ESCAPES` est actif ; il ne
-> l'est pas en production (`sql_mode` relu) → mise à jour à faire dans une prochaine livraison.
+> l'est pas en production (`sql_mode` relu) → corrigé par la livraison `3169e99`, prête.
 >
 > **Contenu de `5b03782` : dossiers de vente séparés de la comptabilité.** Défaut signalé :
 > l'historique Sage importé et les versements saisis dans les dossiers comptaient deux fois. Demande du comptable en chef,
