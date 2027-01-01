@@ -2,7 +2,7 @@ const express = require('express');
 const rateLimit = require('express-rate-limit');
 const { z } = require('../lib/zod');
 const { ah, parse, HttpError } = require('../lib/http');
-const { checkPassword, hashPassword, issueSession, clearSession, requireAuth, publicUser, roleLabel } = require('../auth');
+const { checkTypedPassword, hashPassword, issueSession, clearSession, requireAuth, publicUser, roleLabel } = require('../auth');
 const { effectivePermissions } = require('../services/permissions');
 const { isTest } = require('../config');
 const { THEMES } = require('../lib/domain');
@@ -19,7 +19,7 @@ module.exports = function authRoutes(db) {
     }), req.body);
     const user = await db('users').where({ email }).first();
     // Même message dans tous les cas pour ne pas révéler les comptes existants
-    if (!user || !user.active || !(await checkPassword(password, user.password_hash))) {
+    if (!user || !user.active || !(await checkTypedPassword(password, user.password_hash))) {
       throw new HttpError(401, 'E-mail ou mot de passe incorrect.');
     }
     await db('users').where({ id: user.id }).update({ last_login_at: new Date() });
@@ -42,8 +42,8 @@ module.exports = function authRoutes(db) {
       next: z.string().min(10, 'Le nouveau mot de passe doit faire au moins 10 caractères.'),
     }), req.body);
     const user = await db('users').where({ id: req.user.id }).first();
-    if (!(await checkPassword(current, user.password_hash))) throw new HttpError(400, 'Mot de passe actuel incorrect.');
-    if (next === current) throw new HttpError(400, 'Choisissez un mot de passe différent du mot de passe provisoire.');
+    if (!(await checkTypedPassword(current, user.password_hash))) throw new HttpError(400, 'Mot de passe actuel incorrect.');
+    if (await checkTypedPassword(next, user.password_hash)) throw new HttpError(400, 'Choisissez un mot de passe différent du mot de passe provisoire.');
     await db('users').where({ id: user.id }).update({ password_hash: await hashPassword(next), must_change_password: false, updated_at: new Date() });
     res.json({ ok: true });
   }));

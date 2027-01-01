@@ -42,3 +42,20 @@ test('un compte désactivé ne peut plus se connecter', async () => {
   const res = await request(app).post('/api/auth/login').send({ email, password: 'motdepasse-test-123' });
   assert.equal(res.status, 401);
 });
+
+test('une espace collée autour du mot de passe ne bloque ni la connexion ni le changement de mot de passe', async () => {
+  const password = 'motdepasse-test-123';
+  const email = await createUser(db, 'commercial', 'espace@test.ci');
+  const post = pass => request(app).post('/api/auth/login').send({ email, password: pass });
+  assert.equal((await post(password + ' ')).status, 200);
+  assert.equal((await post('\n ' + password + '\t')).status, 200);
+  assert.equal((await post('motdepasse -test-123')).status, 401, 'une espace au milieu reste une erreur');
+  assert.equal((await post('   ')).status, 401);
+
+  const agent = await login(app, email, password);
+  const change = (current, next) => agent.post('/api/auth/password').send({ current, next });
+  assert.equal((await change(password, password + ' ')).status, 400, 'le même mot de passe à une espace près est refusé');
+  assert.equal((await change(password + ' ', ' nouveau-motdepasse ')).status, 200);
+  // Un mot de passe enregistré avec ses espaces reste valable tel quel
+  assert.equal((await post(' nouveau-motdepasse ')).status, 200);
+});
