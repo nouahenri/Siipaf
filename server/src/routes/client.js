@@ -166,7 +166,7 @@ module.exports = function clientRoutes(db) {
       direct: [info.assigned_to].filter(Boolean), key: `declaration:${id}`,
       title: `Versement à confirmer : ${info.client_name} — ${data.amount_fcfa.toLocaleString('fr-FR')} FCFA`,
       body: `${info.project_name}, lot ${info.lot_code} · déclaré par le client depuis l’application (${ch.label}, réf. ${data.reference})`,
-      link: '/compta/ecritures',
+      link: '/compta/ventes',
     }).catch(() => {});
     res.status(201).json({ id, status: 'a_confirmer' });
   }));

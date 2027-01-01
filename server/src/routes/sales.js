@@ -226,7 +226,7 @@ module.exports = function salesRoutes(db) {
       direct: [info.assigned_to, declaration?.declared_by].filter(Boolean), except: user.id, key: `versement:${pid}`,
       title: `${declaration ? 'Versement confirmé' : 'Versement reçu'} : ${info.client_name} — ${Number(data.amount_fcfa).toLocaleString('fr-FR')} FCFA`,
       body: `${info.project_name}, lot ${info.lot_code} · le ${paidAt.toLocaleDateString('fr-FR')}${declaration ? ` · réception des fonds confirmée par la Comptabilité${declaration.adjusted ? ` (ajusté${declaration.adjusted_from !== Number(data.amount_fcfa) ? ` : déclaré ${declaration.adjusted_from.toLocaleString('fr-FR')} FCFA` : ''})` : ''}` : ''}`,
-      link: '/commercial/ventes', links: { compta: '/compta/ecritures' },
+      link: '/commercial/ventes', links: { compta: '/compta/ventes' },
     });
     // Le client reçoit la confirmation dans son espace (le reçu est dans « Paiements »)
     await liaisons.announcePayment(db, sale, data, user).catch(() => {});
@@ -248,7 +248,7 @@ module.exports = function salesRoutes(db) {
       except: req.user.id, key: `declaration:${typeof dId === 'object' ? dId.id : dId}`,
       title: `Versement à confirmer : ${info.client_name} — ${data.amount_fcfa.toLocaleString('fr-FR')} FCFA`,
       body: `${info.project_name}, lot ${info.lot_code} · déclaré par ${req.user.name}, payé le ${data.paid_at.toLocaleDateString('fr-FR')} (${data.method})`,
-      link: '/compta/ecritures',
+      link: '/compta/ventes',
     });
     res.status(201).json(await saleDetail(sale));
   }));

@@ -1,9 +1,10 @@
 /**
- * Versements des clients côté Comptabilité (choix du client du 29/10), affichés dans Écritures et au tableau de bord :
+ * Versements des clients côté Comptabilité (choix du client du 29/10), affichés dans Comptabilité › Dossiers de vente et au tableau de bord :
  * - saisie directe d'un versement : il compte aussitôt ; le commercial du client et les responsables commerciaux sont prévenus ;
  * - versements déclarés par les commerciaux : la Comptabilité les ajuste au besoin (montant, date, moyen, référence),
  *   puis confirme la réception des fonds, ou les refuse avec un motif. Le commercial est prévenu dans les deux cas.
- * L'écriture d'encaissement est ensuite créée par « Synchroniser », comme pour tous les versements.
+ * Dossiers de vente séparés de la comptabilité (Réglages, par défaut) : un versement ne touche ni la caisse, ni la banque, ni les
+ * écritures. Reliés, son écriture d'encaissement est créée par « Synchroniser » ; le bouton et la liste s'affichent aussi dans Écritures.
  */
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -12,6 +13,7 @@ import { api, qs } from '@admin/lib/api';
 import { useAuth, useResource, useToast, useSaved } from '@admin/lib/app-context';
 import { Card, Badge, Modal, Field, ErrorBox } from '@admin/components/ui';
 import { date, fcfa } from '@admin/lib/format';
+import { useComptaMeta } from '../../lib/compta';
 
 export const METHODS = { virement: 'Virement', mobile_money: 'Mobile Money', especes: 'Espèces', cheque: 'Chèque', autre: 'Autre' };
 const today = () => new Date().toISOString().slice(0, 10);
@@ -45,6 +47,7 @@ function PaymentFields({ f, set, max }) {
 /** Saisie directe d'un versement par la Comptabilité, sans passer par le commercial (qui est prévenu). */
 export function ClientPaymentModal({ onClose, onDone }) {
   const saved = useSaved();
+  const { meta } = useComptaMeta();
   const [q, setQ] = useState('');
   const [debounced, setDebounced] = useState('');
   const [sale, setSale] = useState(null);
@@ -88,7 +91,7 @@ export function ClientPaymentModal({ onClose, onDone }) {
             <button type="button" className="btn btn-sm btn-ghost" onClick={() => setSale(null)}>Changer</button>
           </div>
           <PaymentFields f={f} set={set} max={sale.remaining_fcfa} />
-          <p className="full small muted">Le versement compte aussitôt dans le dossier (solde, espace client, reçu). Le commercial du client et les responsables commerciaux sont prévenus. L’écriture d’encaissement se crée avec « Synchroniser ».</p>
+          <p className="full small muted">Le versement compte aussitôt dans le dossier (solde, espace client, reçu). Le commercial du client et les responsables commerciaux sont prévenus. {meta?.settings.sales_linked ? 'L’écriture d’encaissement se crée avec « Synchroniser ».' : 'La caisse, la banque et les écritures ne changent pas : l’encaissement s’y saisit à part.'}</p>
         </form>
       )}
     </Modal>
@@ -127,6 +130,22 @@ function AdjustModal({ declaration: d, onClose, onDone }) {
   );
 }
 
+/** En tête de Comptabilité › Dossiers de vente : effet sur la comptabilité, saisie d'un versement, versements à confirmer. */
+export function SalesAccountingBar({ onChange }) {
+  const { meta } = useComptaMeta();
+  return (
+    <>
+      <div className="row-between">
+        <p className="small muted" style={{ maxWidth: '75ch' }}>{!meta ? '' : meta.settings.sales_linked
+          ? 'Dossiers reliés à la comptabilité : leurs versements comptent en caisse et en banque, « Synchroniser » crée leurs écritures.'
+          : 'Suivi des clients seulement : ce qui est saisi ici n’entre ni en caisse, ni en banque, ni dans les écritures.'}</p>
+        <ClientPaymentButton onDone={onChange} />
+      </div>
+      <PendingPayments onChange={onChange} />
+    </>
+  );
+}
+
 /**
  * Versements déclarés par les commerciaux, en attente de la confirmation de la réception des fonds : ajuster et
  * confirmer, ou refuser avec un motif. Rien n'est affiché s'il n'y en a aucun.
@@ -160,7 +179,7 @@ export function PendingPayments({ onChange }) {
             <td className="nowrap right">
               <button className="btn btn-sm btn-primary" onClick={() => setAdjusting(x)}><Check />Vérifier et confirmer</button>{' '}
               <button className="btn btn-sm btn-ghost btn-danger" onClick={() => reject(x)}><X />Refuser</button>{' '}
-              <Link className="btn btn-sm btn-ghost" to={`/commercial/ventes?d=${x.sale_id}`}>Dossier</Link>
+              <Link className="btn btn-sm btn-ghost" to={`/compta/ventes?d=${x.sale_id}`}>Dossier</Link>
             </td>
           </tr>
         ))}</tbody>

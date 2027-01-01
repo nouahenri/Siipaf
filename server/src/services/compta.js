@@ -138,7 +138,7 @@ async function deleteDraft(trx, entryId) {
   // Contrepassation d'un versement supprimé, créée par « Synchroniser » : supprimée, elle serait recréée à la synchronisation
   // suivante (l'écriture validée du versement resterait sans annulation). Elle se valide.
   if (e.source_key && e.source_key.startsWith('reverse:payment:')) {
-    throw new HttpError(409, 'Cette contrepassation annule l’écriture d’un versement supprimé : validez-la. Supprimée, elle serait recréée à la prochaine synchronisation.');
+    throw new HttpError(409, 'Cette contrepassation annule l’écriture d’un versement supprimé : validez-la. Supprimée, l’écriture du versement resterait comptée.');
   }
   await trx('acc_entries').where({ id: e.id }).del();
 }
@@ -287,10 +287,12 @@ function revenueLines(settings, s, ttc, debits) {
  * Synchronise la comptabilité avec les opérations commerciales : une écriture par versement, par appel de fonds
  * émis (VEFA à l'avancement) et par vente constatée (acte ou livraison). Les opérations hors exercice ouvert sont
  * ignorées (comptées), un versement supprimé fait disparaître son brouillon ou contrepasse son écriture validée.
+ * Dossiers de vente séparés de la comptabilité (`sales_linked` faux) : rien n'est créé ni modifié.
  */
 async function syncAutoEntries(db, userId = null) {
   const settings = await getSettings(db);
   const stats = { created: 0, skipped: 0, reversed: 0, removed: 0, errors: [] };
+  if (!settings.sales_linked) return { ...stats, separated: true };
   const years = await db('acc_fiscal_years').where({ status: 'ouvert' });
   if (!years.length) return { ...stats, no_fiscal_year: true };
   const inOpenYear = date => years.some(y => date >= day(y.start_date) && date <= day(y.end_date) && !(y.lock_date && date <= day(y.lock_date)));
@@ -389,13 +391,15 @@ async function syncAutoEntries(db, userId = null) {
 /**
  * Opérations commerciales qui attendent leur écriture (versements, appels de fonds émis, travaux modificatifs acceptés) dans un
  * exercice ouvert : ce que « Synchroniser » créerait. Les ventes constatées ne sont pas comptées (calcul propre au mode choisi).
+ * Toujours 0 quand les dossiers de vente sont séparés de la comptabilité.
  */
 async function pendingSync(db) {
+  const settings = await getSettings(db);
+  if (!settings.sales_linked) return 0;
   const years = await db('acc_fiscal_years').where({ status: 'ouvert' });
   if (!years.length) return 0;
   const open = date => years.some(y => date >= day(y.start_date) && date <= day(y.end_date) && !(y.lock_date && date <= day(y.lock_date)));
   const has = new Set(await db('acc_entries').whereNotNull('source_key').pluck('source_key'));
-  const settings = await getSettings(db);
   const [payments, calls, tmas] = await Promise.all([
     db('payments').select('id', 'paid_at'),
     settings.revenue_vefa === 'avancement' ? db('fund_calls').where({ status: 'appele' }).select('id', 'called_at') : [],
@@ -452,7 +456,8 @@ async function tick(db, now = new Date()) {
   await treasuryTick(db, now).catch(e => console.error('[compta] seuil de trésorerie :', e.message));
   await require('./caisse').tick(db, now).catch(e => console.error('[caisse]', e.message));
   const n = await pendingSync(db);
-  if (!n) return 0;
+  // Plus rien à synchroniser (ou dossiers de vente séparés) : les alertes déjà envoyées sont marquées lues
+  if (!n) { await require('./notifications').resolve(db, 'compta:sync:'); return 0; }
   return require('./notifications').inform(db, 'compta.a_synchroniser', {
     key: `compta:sync:${isoDay(now)}`, title: `${n} opération(s) à synchroniser en Comptabilité`,
     body: 'Versements, appels de fonds ou travaux modificatifs sans écriture : bouton « Synchroniser » dans Écritures.', link: '/compta/ecritures',

@@ -118,7 +118,7 @@ export default function Caisse() {
       )}
 
       <RecentDays days={days.data} current={d} onPick={go} />
-      <p className="small muted">Les espèces encaissées ou payées ailleurs dans l’ERP (versements clients, règlements fournisseurs, paie, notes de frais, carburant) apparaissent ici d’elles-mêmes. Natures des opérations : {can('compta:settings') ? <Link className="link" to="/compta/parametres"><Settings2 size={13} style={{ verticalAlign: '-2px' }} /> Réglages de la Comptabilité</Link> : 'ajoutez-en depuis la saisie'}{' '}· plafond d’espèces réglable dans les Réglages.</p>
+      <p className="small muted">Les espèces encaissées ou payées ailleurs dans l’ERP ({b?.sales_linked ? 'versements clients, ' : ''}règlements fournisseurs, paie, notes de frais, carburant) apparaissent ici d’elles-mêmes.{b && !b.sales_linked && ' Les versements des dossiers de vente n’entrent pas en caisse : saisissez ici les espèces reçues d’un client.'} Natures des opérations : {can('compta:settings') ? <Link className="link" to="/compta/parametres"><Settings2 size={13} style={{ verticalAlign: '-2px' }} /> Réglages de la Comptabilité</Link> : 'ajoutez-en depuis la saisie'}{' '}· plafond d’espèces réglable dans les Réglages.</p>
 
       {adding && <MovementModal meta={meta.data} direction={adding} date={d} onClose={() => setAdding(null)} onDone={() => { setAdding(null); reload(); }} onNatures={meta.reload} />}
       {closing && b && <ClosingModal book={b} denominations={meta.data.denominations} onClose={() => setClosing(false)} onDone={() => { setClosing(false); reload(); }} />}

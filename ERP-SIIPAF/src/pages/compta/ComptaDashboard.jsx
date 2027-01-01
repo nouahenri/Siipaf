@@ -77,6 +77,7 @@ export default function ComptaDashboard() {
     );
   }
 
+  const linked = !!meta?.settings.sales_linked; // dossiers de vente reliés à la comptabilité (Réglages)
   const s = d.series;
   const cur = s[s.length - 1], prev = s[s.length - 2] || {};
   const flows = s.reduce((t, m) => ({ in: t.in + m.encaissements, out: t.out + m.decaissements }), { in: 0, out: 0 });
@@ -89,8 +90,8 @@ export default function ComptaDashboard() {
         <p className="muted">Exercice {d.fiscal_year.label} · du {date(d.fiscal_year.start_date)} au {date(d.fiscal_year.end_date)} · brouillons compris</p>
         {can('compta:sync') && (
           <div className="row" style={{ gap: 8 }}>
-            <ClientPaymentButton onDone={dash.reload} />
-            <button className="btn" disabled={busy} onClick={sync} title="Crée les écritures des versements, appels de fonds et ventes saisis dans le dashboard ou l’ERP"><RefreshCw />Synchroniser les ventes et versements</button>
+            {linked && <ClientPaymentButton onDone={dash.reload} />}
+            {linked && <button className="btn" disabled={busy} onClick={sync} title="Crée les écritures des versements, appels de fonds et ventes saisis dans le dashboard ou l’ERP"><RefreshCw />Synchroniser les ventes et versements</button>}
             {d.drafts > 0 && can('compta:validate') && <Link className="btn btn-primary" to="/compta/ecritures?status=brouillon"><CheckCheck />Valider ({d.drafts})</Link>}
           </div>
         )}
@@ -179,7 +180,8 @@ export default function ComptaDashboard() {
 
       <DepartmentMail departments="comptabilite" label="Comptabilité" />
 
-      {meta && <p className="small muted">Chiffre d’affaires : VEFA {meta.settings.revenue_vefa === 'avancement' ? 'à l’avancement' : 'à la livraison'} · ventes sur échéancier {meta.settings.revenue_echeancier === 'acte' ? 'à l’acte définitif' : 'à l’encaissement'} · TVA sur ventes {meta.settings.vat_sales_rate} % (<Link className="link" to="/compta/parametres">réglages</Link>). Montants des graphiques en FCFA, brouillons compris.</p>}
+      {meta && !linked && <p className="small muted">Les dossiers de vente sont séparés de la comptabilité : la trésorerie et le chiffre d’affaires viennent des écritures seulement (<Link className="link" to="/compta/parametres">réglages</Link>).</p>}
+      {linked && <p className="small muted">Chiffre d’affaires : VEFA {meta.settings.revenue_vefa === 'avancement' ? 'à l’avancement' : 'à la livraison'} · ventes sur échéancier {meta.settings.revenue_echeancier === 'acte' ? 'à l’acte définitif' : 'à l’encaissement'} · TVA sur ventes {meta.settings.vat_sales_rate} % (<Link className="link" to="/compta/parametres">réglages</Link>). Montants des graphiques en FCFA, brouillons compris.</p>}
       {d.drafts > 0 && <p className="small" style={{ color: 'var(--warn)' }}>Les écritures automatiques sont créées en brouillon : le comptable les contrôle puis les valide (numérotation définitive).</p>}
     </div>
   );

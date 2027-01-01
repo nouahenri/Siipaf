@@ -1793,8 +1793,8 @@ const INFO_EVENTS = {
   'versement.refuse': { module: 'commercial', label: 'Versement déclaré par un commercial non confirmé par la Comptabilité', audiences: [], priority: 'action', recipient_hint: 'Le commercial qui l’a déclaré est prévenu.' },
   'tma.chiffree': { module: 'commercial', label: 'Devis de travaux modificatifs envoyé à l’acquéreur', audiences: [], recipient_hint: 'Le commercial du client est prévenu.' },
   // Comptabilité
-  'import.versements': { module: 'compta', label: 'Versements repris par un import de clients (ancienne plateforme)', audiences: ['compta'], priority: 'action', recipient_hint: 'Les écritures restent à synchroniser.' },
-  'compta.a_synchroniser': { module: 'compta', label: 'Opérations commerciales à synchroniser en Comptabilité', audiences: ['compta'], priority: 'action' },
+  'import.versements': { module: 'compta', label: 'Versements repris par un import de clients (ancienne plateforme)', audiences: ['compta'], priority: 'action', recipient_hint: 'Écritures à synchroniser seulement si les dossiers de vente sont reliés à la comptabilité (Comptabilité › Réglages).' },
+  'compta.a_synchroniser': { module: 'compta', label: 'Opérations commerciales à synchroniser en Comptabilité', audiences: ['compta'], priority: 'action', recipient_hint: 'Seulement si les dossiers de vente sont reliés à la comptabilité (Comptabilité › Réglages).' },
   'caisse.non_arretee': { module: 'compta', label: 'Journée de caisse avec des mouvements, pas encore arrêtée', audiences: ['caisse'], priority: 'action', recipient_hint: 'Une alerte par jour tant qu’une journée des 7 derniers jours reste à arrêter.' },
   'caisse.ecart': { module: 'compta', label: 'Écart constaté à l’arrêté de la caisse (manquant ou excédent)', audiences: ['dg', 'compta'], priority: 'urgent' },
   'caisse.plafond': { module: 'compta', label: 'Caisse au-dessus du plafond d’espèces (réglé dans Comptabilité › Réglages)', audiences: ['caisse', 'compta'], priority: 'action', recipient_hint: 'Une seule alerte par passage au-dessus du plafond ; elle est réarmée quand la caisse redescend.' },

@@ -1,4 +1,4 @@
-const { test, before, after } = require('node:test');
+const { test, before, after, mock } = require('node:test');
 const assert = require('node:assert/strict');
 const { setup, login, createUser } = require('./helpers');
 const { depreciationAt, depreciationFor, costAccountingStatus } = require('../src/lib/domain');
@@ -6,6 +6,8 @@ const { depreciationAt, depreciationFor, costAccountingStatus } = require('../sr
 let db, app, resp, comptable, commercial, ids, project, supplier, station, employee, vehicle, fy;
 const P = '/api/admin/erp/parc';
 const C = '/api/admin/erp/compta';
+// Horloge figée au 20 novembre : les opérations datées dans l'année (mars, juin…) ne sont jamais dans le futur, quel que soit le jour du test
+mock.timers.enable({ apis: ['Date'], now: new Date(`${new Date().getFullYear()}-11-20T10:00:00Z`) });
 const year = new Date().getUTCFullYear();
 const day = n => { const d = new Date(); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const id = r => (typeof r === 'object' ? r.id : r);

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { Search, FileSignature, Plus, Printer, Trash2 } from 'lucide-react';
 import { api, qs } from '@admin/lib/api';
 import { useAuth, useResource, useToast, useSaved } from '@admin/lib/app-context';
@@ -13,12 +13,14 @@ import ClientStageBar from '@admin/components/ClientStageBar';
 import ConvertedBy from '@admin/components/ConvertedBy';
 import DeedSteps from '../../components/DeedSteps';
 import { TmaForm, TMA_TONES } from '../chantiers/Livraison';
+import { SalesAccountingBar } from '../compta/ClientPayments';
 
 const STATUS = { en_cours: ['En cours', 'warn'], solde: ['Soldé', 'ok'], desiste: ['Désisté', 'danger'] };
 const METHODS = { virement: 'Virement', mobile_money: 'Mobile Money', especes: 'Espèces', cheque: 'Chèque', autre: 'Autre' };
 
 export default function Sales() {
   const meta = useCommercialMeta();
+  const inCompta = useLocation().pathname.startsWith('/compta');
   const [params, setParams] = useSearchParams();
   const [q, setQ] = usePersistentState('recherche', ''); // recherche et page gardées au retour
   const [debounced, setDebounced] = useState(q);
@@ -39,6 +41,7 @@ export default function Sales() {
 
   return (
     <div className="stack">
+      {inCompta && <SalesAccountingBar onChange={list.reload} />}
       <div className="row">
         <label className="search">
           <Search aria-hidden="true" />
@@ -110,9 +113,9 @@ export function SaleDrawer({ id, onClose, onChange }) {
   // Comptabilité : enregistre et confirme ; commercial : déclare un versement de son client (à confirmer)
   const confirmer = can('payments:write');
   // Versement saisi par erreur ou de test (droit « Supprimer un versement ») : dossier, reçu et espace client corrigés
-  // aussitôt ; « Synchroniser » retire ensuite son écriture (brouillon) ou la contrepasse (validée)
+  // aussitôt. Si les dossiers sont reliés à la comptabilité, « Synchroniser » retire ensuite son écriture ou la contrepasse
   const removePayment = async p => {
-    if (!window.confirm(`Supprimer le versement de ${fcfa(p.amount_fcfa)} du ${date(p.paid_at)} ?\n\nLe solde du dossier, le reçu et l’espace client sont corrigés. En comptabilité, « Synchroniser » retirera son écriture si elle est en brouillon, ou la contrepassera si elle est validée (contrepassation à valider ensuite).`)) return;
+    if (!window.confirm(`Supprimer le versement de ${fcfa(p.amount_fcfa)} du ${date(p.paid_at)} ?\n\nLe solde du dossier, le reçu et l’espace client sont corrigés. La caisse, la banque et les écritures ne changent pas, sauf si les dossiers de vente sont reliés à la comptabilité : « Synchroniser » retire alors son écriture, ou la contrepasse si elle est validée.`)) return;
     try { await api.del(`/admin/payments/${p.id}`); saved('Versement supprimé'); s.reload(); onChange?.(); } catch (err) { toast(err.message, 'err'); }
   };
   const record = async e => {

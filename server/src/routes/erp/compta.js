@@ -574,7 +574,7 @@ module.exports = function comptaRoutes(db) {
     const data = parse(z.object({
       revenue_vefa: z.enum(Object.keys(REVENUE_MODES.vefa)), revenue_echeancier: z.enum(Object.keys(REVENUE_MODES.echeancier)),
       vat_sales_rate: z.number().min(0).max(100), vat_purchases_rate: z.number().min(0).max(100), auto_validate: z.boolean(),
-      close_day: z.number().int().min(1).max(28),
+      close_day: z.number().int().min(1).max(28), sales_linked: z.boolean(),
       accounts: z.record(z.string().trim().min(2).max(12)),
       depreciation_years: z.record(z.number().int().min(1).max(50)),
       sage: z.object({ separator: z.enum([';', ',', '\t', '|']), date_format: z.enum(['JJMMAAAA', 'JJMMAA', 'AAAAMMJJ', 'JJ/MM/AAAA']), decimal: z.enum([',', '.']), header: z.boolean() }).partial(),

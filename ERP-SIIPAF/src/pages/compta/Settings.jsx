@@ -135,6 +135,7 @@ function Rules({ meta, write, onChange }) {
   useEffect(() => setS(meta.settings), [meta.settings]);
   const save = async e => {
     e.preventDefault(); setError(null);
+    if (s.sales_linked && !meta.settings.sales_linked && !window.confirm('Relier les dossiers de vente à la comptabilité ?\n\nTous leurs versements en espèces compteront aussitôt en caisse, et « Synchroniser » créera les écritures de tous les versements, appels de fonds et ventes des exercices ouverts. Ce qui figure déjà dans les écritures importées serait compté deux fois.')) return;
     try { await api.put('/admin/erp/compta/settings', { ...s, vat_sales_rate: Number(s.vat_sales_rate), vat_purchases_rate: Number(s.vat_purchases_rate), close_day: Number(s.close_day), depreciation_years: Object.fromEntries(Object.entries(s.depreciation_years || {}).map(([k, v]) => [k, Number(v)])) }); saved('Réglages enregistrés'); onChange(); } catch (err) { setError(err); }
   };
   return (
@@ -142,7 +143,15 @@ function Rules({ meta, write, onChange }) {
       <form className="stack" style={{ gap: 14 }} onSubmit={save}>
         <ErrorBox error={error} />
         <fieldset disabled={!write} className="stack" style={{ gap: 14 }}>
-          <Field label="Chiffre d’affaires des ventes en VEFA">
+          <Field label="Dossiers de vente et comptabilité" hint={s.sales_linked
+            ? 'Attention au double compte : ce qui figure déjà dans l’historique importé ou saisi serait ajouté une seconde fois.'
+            : 'Un encaissement de client se saisit à part, en caisse ou dans les écritures. Les écritures déjà passées ne changent pas.'}>
+            <select className="select" value={s.sales_linked ? '1' : ''} onChange={e => setS(x => ({ ...x, sales_linked: !!e.target.value }))}>
+              <option value="">Séparés : les dossiers n’ont aucun effet sur la caisse, la banque et les écritures</option>
+              <option value="1">Reliés : les versements comptent en caisse, « Synchroniser » crée les écritures</option>
+            </select>
+          </Field>
+          {s.sales_linked && <><Field label="Chiffre d’affaires des ventes en VEFA">
             <select className="select" value={s.revenue_vefa} onChange={e => setS(x => ({ ...x, revenue_vefa: e.target.value }))}>
               {Object.entries(meta.revenue_modes.vefa).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select>
@@ -151,7 +160,7 @@ function Rules({ meta, write, onChange }) {
             <select className="select" value={s.revenue_echeancier} onChange={e => setS(x => ({ ...x, revenue_echeancier: e.target.value }))}>
               {Object.entries(meta.revenue_modes.echeancier).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select>
-          </Field>
+          </Field></>}
           <div className="form-grid">
             <Field label="TVA sur les ventes (%)" hint="Régime des logements et terrains à confirmer"><input className="input" type="number" min="0" max="100" value={s.vat_sales_rate} onChange={e => setS(x => ({ ...x, vat_sales_rate: e.target.value }))} /></Field>
             <Field label="TVA proposée sur les achats (%)"><input className="input" type="number" min="0" max="100" value={s.vat_purchases_rate} onChange={e => setS(x => ({ ...x, vat_purchases_rate: e.target.value }))} /></Field>

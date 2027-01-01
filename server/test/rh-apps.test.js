@@ -1,6 +1,9 @@
-const { test, before, after } = require('node:test');
+const { test, before, after, mock } = require('node:test');
 const assert = require('node:assert/strict');
 const { setup, login, createUser, request } = require('./helpers');
+
+// Horloge figée au 20 novembre : les activités datées dans l'année ne sont jamais dans le futur, quel que soit le jour du test
+mock.timers.enable({ apis: ['Date'], now: new Date(`${new Date().getFullYear()}-11-20T10:00:00Z`) });
 const { computeOvertime, withoutBreak, DEFAULT_RH } = require('../src/lib/rh');
 
 const noBreak = { ...DEFAULT_RH, break_minutes: 0 };

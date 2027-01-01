@@ -74,13 +74,45 @@ test('point de caisse : solde de la veille, entrées, sorties, solde du soir, é
   assert.equal(day.opening, 485000, 'solde de la veille repris');
 });
 
-test('versement client en espèces : compté dans la caisse dès sa saisie, une seule fois après la synchronisation', async () => {
+test('versement d’un dossier de vente : aucun effet sur la caisse, la banque et les écritures (séparés par défaut) ; relié, compté une seule fois', async () => {
   const project = await db('projects').where({ slug: 'ahoutoue' }).first();
   await admin.put(`/api/admin/projects/${project.id}/lots`).send([{ code: 'CS1', price_fcfa: 20000000 }]);
   const lot = await db('lots').where({ project_id: project.id, code: 'CS1' }).first();
   const sale = (await admin.post(`/api/admin/lots/${lot.id}/sale`).send({ name: 'Aya Koné', phone: '0707070707', financing: 'comptant', reserved_at: D1 })).body;
   await comptable.post(`/api/admin/sales/${sale.id}/payments`).send({ amount_fcfa: 100000, paid_at: D2, method: 'especes' });
+  await comptable.post(`/api/admin/sales/${sale.id}/payments`).send({ amount_fcfa: 300000, paid_at: D2, method: 'virement' });
+  // Séparés (choix du client du 01/01/2027) : le dossier suit ses versements, la comptabilité ne bouge pas
+  const compta = require('../src/services/compta');
+  const notifications = require('../src/services/notifications');
+  const entries = async () => Number((await db('acc_entries').count({ n: '*' }))[0].n);
+  const treasury = async () => JSON.stringify((await comptable.get(`${C}/reports/treasury?draft=1`)).body);
+  const n = await entries(), t = await treasury();
   let day = (await tresoriere.get(`${K}/day?date=${D2}`)).body;
+  assert.equal(day.sales_linked, false);
+  assert.equal(day.pending_sync, 0);
+  assert.equal(day.receipts, 0);
+  assert.equal((await tresoriere.get(`${K}/day?date=${D3}`)).body.opening, 485000, 'solde inchangé');
+  assert.ok(!(await tresoriere.get(`${K}/days`)).body.some(x => x.date === D2), 'pas de journée à arrêter');
+  const out = (await comptable.post(`${C}/sync`)).body;
+  assert.equal(out.separated, true);
+  assert.equal(out.created, 0);
+  assert.equal(await entries(), n);
+  assert.equal(await treasury(), t);
+  assert.equal(await compta.pendingSync(db), 0);
+  assert.equal((await admin.get(`/api/admin/erp/commercial/sales/${sale.id}`)).body.paid_fcfa, 400000, 'suivi du client intact');
+  // L'alerte « à synchroniser » déjà envoyée est marquée lue
+  await notifications.inform(db, 'compta.a_synchroniser', { key: 'compta:sync:essai', title: 'Essai', link: '/compta/ecritures' });
+  const unread = async () => (await db('notifications').where('dedupe_key', 'like', 'compta:sync:%').whereNull('read_at')).length;
+  assert.ok(await unread() > 0);
+  await compta.tick(db);
+  assert.equal(await unread(), 0);
+  await db('notifications').where('dedupe_key', 'like', 'caisse:%').del(); // alertes de la même tâche horaire, vérifiées plus bas
+  await db('payments').where({ sale_id: sale.id, method: 'virement' }).del();
+
+  // Réglage réservé à la Comptabilité
+  assert.equal((await tresoriere.put(`${C}/settings`).send({ sales_linked: true })).status, 403);
+  assert.equal((await admin.put(`${C}/settings`).send({ sales_linked: true })).body.sales_linked, true);
+  day = (await tresoriere.get(`${K}/day?date=${D2}`)).body;
   assert.equal(day.pending_sync, 1);
   assert.equal(day.receipts, 100000);
   assert.equal((await tresoriere.get(`${K}/day?date=${D3}`)).body.opening, 585000);

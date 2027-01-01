@@ -1,10 +1,12 @@
-const { test, before, after } = require('node:test');
+const { test, before, after, mock } = require('node:test');
 const assert = require('node:assert/strict');
 const { setup, login, createUser } = require('./helpers');
 const { checkEntry, splitVat } = require('../src/lib/compta');
 
 let db, app, admin, comptable, commercial, project, lots, fy;
 const C = '/api/admin/erp/compta';
+// Horloge figée au 20 novembre : les opérations datées dans l'année (mars, juin…) ne sont jamais dans le futur, quel que soit le jour du test
+mock.timers.enable({ apis: ['Date'], now: new Date(`${new Date().getFullYear()}-11-20T10:00:00Z`) });
 const year = new Date().getFullYear();
 const sum = (lines, k) => lines.reduce((t, l) => t + l[k], 0);
 const byAccount = (lines, code) => lines.filter(l => l.account_code === code);
@@ -14,6 +16,8 @@ before(async () => {
   admin = await login(app);
   comptable = await login(app, await createUser(db, 'comptable'), 'motdepasse-test-123');
   commercial = await login(app, await createUser(db, 'commercial'), 'motdepasse-test-123');
+  // Écritures automatiques des ventes : dossiers reliés à la comptabilité (séparés par défaut)
+  await admin.put(`${C}/settings`).send({ sales_linked: true });
   project = await db('projects').where({ slug: 'ahoutoue' }).first();
   await admin.put(`/api/admin/projects/${project.id}/lots`).send([{ code: 'K1', price_fcfa: 20000000 }, { code: 'K2', price_fcfa: 30000000 }]);
   lots = await db('lots').where({ project_id: project.id }).whereIn('code', ['K1', 'K2']).orderBy('code');

@@ -103,6 +103,10 @@ const METHOD_JOURNAL = { virement: 'BQ', cheque: 'BQ', mobile_money: 'MM', espec
  * TVA sur ventes à 0 % par défaut : le régime des ventes de logements et de terrains est à confirmer par le comptable.
  */
 const DEFAULT_SETTINGS = {
+  // Dossiers de vente et comptabilité (choix du client du 01/01/2027) : séparés par défaut. Les versements, appels de fonds,
+  // travaux modificatifs et ventes des dossiers ne créent alors aucune écriture et ne comptent ni en caisse ni en banque :
+  // l'historique importé (Sage) et la saisie du comptable les portent déjà. `true` rétablit les écritures automatiques.
+  sales_linked: false,
   revenue_vefa: 'avancement',
   revenue_echeancier: 'acte',
   vat_sales_rate: 0,

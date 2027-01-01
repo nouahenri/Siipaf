@@ -130,11 +130,12 @@ async function announceOption(db, optionId, kind) {
   return n;
 }
 
-/** Versements repris par un import de clients (ancienne plateforme) : la Comptabilité a des écritures à synchroniser. */
+/** Versements repris par un import de clients (ancienne plateforme) : la Comptabilité est prévenue (écritures à synchroniser si les dossiers y sont reliés). */
 async function announceImportedPayments(db, count, total, user) {
+  const { sales_linked: linked } = await require('./compta').getSettings(db);
   return inform(db, 'import.versements', {
     except: user.id, key: `import-versements:${Date.now()}`, title: `${count} versement(s) repris par import : ${money(total)}`,
-    body: `Import de clients par ${user.name} : les écritures sont à synchroniser.`, link: '/compta/ecritures',
+    body: `Import de clients par ${user.name} : ${linked ? 'les écritures sont à synchroniser' : 'dossiers de vente seulement, sans effet sur la caisse, la banque ni les écritures'}.`, link: linked ? '/compta/ecritures' : '/compta/ventes',
   });
 }
 

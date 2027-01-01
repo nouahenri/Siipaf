@@ -38,7 +38,8 @@ async function preview(db, saleId) {
   if (!sale) throw new HttpError(404, 'Dossier introuvable.');
   const blockers = [];
   const payments = Number((await db('payments').where({ sale_id: sale.id }).count({ n: '*' }))[0].n);
-  if (payments) blockers.push(`${payments} versement(s) encore enregistré(s) : supprimez-les d’abord (dossier de vente › poubelle), puis « Synchroniser » en Comptabilité et validez les contrepassations.`);
+  const { sales_linked: linked } = await require('./compta').getSettings(db);
+  if (payments) blockers.push(`${payments} versement(s) encore enregistré(s) : supprimez-les d’abord (dossier de vente › poubelle)${linked ? ', puis « Synchroniser » en Comptabilité et validez les contrepassations' : ''}.`);
 
   const entries = await saleEntries(db, sale);
   const byId = new Map(entries.map(e => [e.id, e]));

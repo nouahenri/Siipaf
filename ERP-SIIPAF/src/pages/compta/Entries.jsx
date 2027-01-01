@@ -30,6 +30,7 @@ export default function Entries() {
   const set = (k, v) => { const p = new URLSearchParams(params); if (v) p.set(k, v); else p.delete(k); setParams(p); setPage(1); setSelected([]); };
   const rows = list.data?.rows || [];
   const drafts = rows.filter(e => e.status === 'brouillon');
+  const linked = !!meta?.settings.sales_linked; // dossiers de vente reliés à la comptabilité (Réglages) ; séparés par défaut
 
   const sync = async () => {
     try {
@@ -72,16 +73,16 @@ export default function Entries() {
           <label className="checkbox small" title="Écriture validée et sa contrepassation validée : elles se neutralisent et restent dans les journaux, le grand livre et l’export"><input type="checkbox" checked={showCancelled} onChange={e => set('annulees', e.target.checked ? '1' : '')} />Afficher les écritures annulées</label>
         </div>
         <div className="row">
-          {/* Versement d'un client : enregistré dans son dossier, puis passé en écriture par « Synchroniser » */}
-          <ClientPaymentButton />
-          {can('compta:sync') && <button className="btn" onClick={sync}><RefreshCw />Synchroniser</button>}
+          {/* Dossiers de vente reliés seulement : versement enregistré dans le dossier, puis passé en écriture par « Synchroniser » */}
+          {linked && <ClientPaymentButton />}
+          {linked && can('compta:sync') && <button className="btn" onClick={sync}><RefreshCw />Synchroniser</button>}
           {['compta:import', 'compta:plan', 'compta:opening'].some(can) && <button className="btn" onClick={() => setImporting(true)}><Upload />Importer de Sage</button>}
           {can('compta:validate') && selected.length > 0 && <button className="btn btn-primary" onClick={() => validate(selected)}><CheckCheck />Valider {selected.length}</button>}
           {can('compta:entries') && <button className="btn btn-primary" onClick={() => setCreating(true)}><Plus />Écriture</button>}
         </div>
       </div>
       <ErrorBox error={list.error} />
-      <PendingPayments />
+      {linked && <PendingPayments />}
       <Card bodyClass="">
         {!list.data ? <div className="card-body"><Skeleton h={260} /></div> : !rows.length ? <div className="card-body"><Empty icon={BookOpen}>Aucune écriture.</Empty></div> : (
           <>
@@ -117,6 +118,7 @@ export default function Entries() {
 }
 
 export function EntryDrawer({ id, onClose, onChange, onOpen }) {
+  const { meta } = useComptaMeta();
   const { can } = useAuth();
   const toast = useToast();
   const e = useResource(`/admin/erp/compta/entries/${id}`);
@@ -133,7 +135,7 @@ export function EntryDrawer({ id, onClose, onChange, onOpen }) {
       <div className="row" style={{ gap: 8 }}>
         {d.status === 'brouillon' && can('compta:validate') && <button className="btn btn-primary" onClick={() => act(() => api.post('/admin/erp/compta/entries/validate', { ids: [d.id] }), 'Écriture validée')}><CheckCheck />Valider</button>}
         {d.status === 'brouillon' && can('compta:entries') && <button className="btn" onClick={() => setEditing(true)}>Modifier</button>}
-        {d.status === 'brouillon' && can('compta:entries') && !paymentReversal && <button className="btn btn-ghost btn-danger" onClick={() => window.confirm(/^(payment|fund_call|tma|sale_revenue):/.test(d.source_key || '') ? 'Supprimer ce brouillon ?\n\nIl est tiré d’une opération (versement, appel de fonds, travaux modificatifs ou vente) : « Synchroniser » le recréera tant que cette opération existe. Pour qu’il ne revienne pas, corrigez ou supprimez l’opération elle-même (dossier de vente).' : 'Supprimer ce brouillon ?') && act(async () => { await api.del(`/admin/erp/compta/entries/${d.id}`); onClose(); }, 'Brouillon supprimé')}><Trash2 />Supprimer</button>}
+        {d.status === 'brouillon' && can('compta:entries') && !paymentReversal && <button className="btn btn-ghost btn-danger" onClick={() => window.confirm(meta?.settings.sales_linked && /^(payment|fund_call|tma|sale_revenue):/.test(d.source_key || '') ? 'Supprimer ce brouillon ?\n\nIl est tiré d’une opération (versement, appel de fonds, travaux modificatifs ou vente) : « Synchroniser » le recréera tant que cette opération existe. Pour qu’il ne revienne pas, corrigez ou supprimez l’opération elle-même (dossier de vente).' : 'Supprimer ce brouillon ?') && act(async () => { await api.del(`/admin/erp/compta/entries/${d.id}`); onClose(); }, 'Brouillon supprimé')}><Trash2 />Supprimer</button>}
         {d.status === 'valide' && !d.reversed_by && can('compta:reverse') && <button className="btn" onClick={() => setReversing(true)}><RotateCcw />Contrepasser</button>}
         {d.reversed_by && onOpen && <button className="btn" onClick={() => onOpen(d.reversed_by.id)}>{d.reversed_by.status === 'brouillon' ? 'Ouvrir la contrepassation (brouillon)' : 'Voir la contrepassation'}</button>}
         {d.reverses && onOpen && <button className="btn btn-ghost" onClick={() => onOpen(d.reverses.id)}>Écriture d’origine</button>}
@@ -153,7 +155,7 @@ export function EntryDrawer({ id, onClose, onChange, onOpen }) {
             {d.ref && <><dt>Pièce</dt><dd>{d.ref}</dd></>}
             {d.reversed_by && <><dt>Contrepassée par</dt><dd>{d.reversed_by.number || 'brouillon à valider'} · {date(d.reversed_by.date)}{d.reversed_by.status === 'valide' && d.status === 'valide' ? ' — écriture annulée' : ''}</dd></>}
             {d.reverses && <><dt>Contrepassation de</dt><dd>{d.reverses.number || 'brouillon'}</dd></>}
-            {paymentReversal && d.status === 'brouillon' && <><dt>À faire</dt><dd>Le versement d’origine a été supprimé : <b>validez</b> cette contrepassation pour annuler son écriture. Supprimée, elle serait recréée à la prochaine synchronisation.</dd></>}
+            {paymentReversal && d.status === 'brouillon' && <><dt>À faire</dt><dd>Le versement d’origine a été supprimé : <b>validez</b> cette contrepassation pour annuler son écriture. Supprimée, l’écriture du versement resterait comptée.</dd></>}
           </dl>
           <div className="table-wrap"><table className="table entry-detail-lines">
             <thead><tr><th>Compte</th><th>Compte tiers</th><th>Libellé · programme</th><th className="right">Débit</th><th className="right">Crédit</th></tr></thead>

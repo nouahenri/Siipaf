@@ -12,6 +12,8 @@ before(async () => {
   admin = await login(app);
   comptable = await login(app, await createUser(db, 'comptable'), 'motdepasse-test-123');
   await comptable.post(`${C}/fiscal-years`).send({ label: String(year), start_date: `${year}-01-01`, end_date: `${year}-12-31` });
+  // Écritures automatiques des ventes : dossiers reliés à la comptabilité (séparés par défaut)
+  await admin.put(`${C}/settings`).send({ sales_linked: true });
 });
 after(() => db.destroy());
 

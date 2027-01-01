@@ -20,6 +20,9 @@ const DENOMINATIONS = { billets: [10000, 5000, 2000, 1000, 500], pieces: [500, 2
 const GAP_KEYS = ['cash_closing:', 'reverse:cash_closing:'];
 const isGapEntry = key => !!key && GAP_KEYS.some(p => key.startsWith(p));
 
+/** Les versements des dossiers de vente comptent-ils en caisse ? (Comptabilité › Réglages › Règles comptables) */
+const salesLinked = async db => !!(await require('./compta').getSettings(db)).sales_linked;
+
 /** Journal de caisse (le premier journal actif de type caisse) et son compte. */
 async function cashJournal(db) {
   const j = await db('acc_journals as j').join('acc_accounts as a', 'a.id', 'j.account_id').where('j.kind', 'caisse').where('j.active', true).orderBy('j.id')
@@ -42,8 +45,12 @@ async function yearsBefore(db, date) {
   return { years: out, floor: out.length ? day(out[out.length - 1].start_date) : null };
 }
 
-/** Versements clients en espèces sans écriture (« Synchroniser » ne les a pas encore passés), entre deux dates. */
+/**
+ * Versements clients en espèces sans écriture (« Synchroniser » ne les a pas encore passés), entre deux dates.
+ * Aucun quand les dossiers de vente sont séparés de la comptabilité : la caisse ne compte que ses écritures.
+ */
 async function unsyncedCash(db, { from = null, before = null, on = null }) {
+  if (!(await salesLinked(db))) return [];
   const synced = new Set(await db('acc_entries').where('source_key', 'like', 'payment:%').pluck('source_key'));
   const rows = await db('payments as p').join('sales as s', 's.id', 'p.sale_id').leftJoin('leads as l', 'l.id', 's.lead_id').where('p.method', 'especes')
     .select('p.id', 'p.paid_at', 'p.amount_fcfa', 'p.reference', 'l.name as client_name');
@@ -132,7 +139,7 @@ async function dayBook(db, date, { showCancelled = false } = {}) {
   return {
     date, journal: { id: j.id, code: j.code, label: j.label, account_code: j.account_code }, opening, receipts, expenses, theoretical,
     closing_balance: opening + sum('receipt') - sum('expense'), rows, closing, pending_sync: rows.filter(r => r.status === 'a_synchroniser').length,
-    cancelled_count: cancelled.size, show_cancelled: showCancelled,
+    cancelled_count: cancelled.size, show_cancelled: showCancelled, sales_linked: await salesLinked(db),
   };
 }
 

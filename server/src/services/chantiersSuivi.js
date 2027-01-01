@@ -295,10 +295,11 @@ async function declare(db, { id = null, worksite = null, projectId = null, ilot 
   // Le conducteur qui l'a signalée et les services du circuit (Direction générale, exploitation, Comptabilité par défaut)
   const scope = d.worksite_id ? (await db('worksites').where({ id: d.worksite_id }).first('reference', 'name')) : null;
   await resolve(db, `etape:${d.id}:signalee`); // « Étape à déclarer » : suite donnée, lue pour tous
+  const { sales_linked: linked } = await require('./compta').getSettings(db); // dossiers de vente reliés à la comptabilité
   await inform(db, 'chantier.etape_declaree', {
     direct: d.reported_by ? [d.reported_by] : [], except: userId, link, links: { compta: '/compta' }, key: `etape:${d.id}:declaree`,
     title: `Étape déclarée : ${label}${scope ? ` — ${scope.reference}` : ''}`,
-    body: `${scope ? `${scope.name} · ` : ''}${result.calls} appel(s) de fonds VEFA émis (${money(result.amount_fcfa)})${result.calls ? ' : écritures à synchroniser dans la Comptabilité.' : '.'}`,
+    body: `${scope ? `${scope.name} · ` : ''}${result.calls} appel(s) de fonds VEFA émis (${money(result.amount_fcfa)})${result.calls && linked ? ' : écritures à synchroniser dans la Comptabilité.' : '.'}`,
   });
   if (result.calls) {
     // Les commerciaux des acquéreurs appelés (Service commercial)

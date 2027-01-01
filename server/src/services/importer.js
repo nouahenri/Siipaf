@@ -250,7 +250,7 @@ async function runImport(db, { mode, rows, dryRun, createLots, openAccess: withA
   }
   // Le commercial à qui la liste est attribuée en est prévenu (une seule notification pour toute la liste)
   if (!dryRun && assigned.length) await require('./liaisons').announceAssigned(db, assignTo, assigned, { by: user.id, why: list?.name || list?.filename ? `liste « ${list.name || list.filename} »` : 'import' });
-  // Versements repris par l'import de clients : la Comptabilité a des écritures à synchroniser
+  // Versements repris par l'import de clients : la Comptabilité est prévenue
   if (!dryRun && mode === 'clients' && paidRows) await require('./liaisons').announceImportedPayments(db, paidRows, paidTotal, user);
   return { dryRun, total: rows.length, ok, errors, report, import_id: importId };
 }
